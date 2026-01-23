@@ -86,7 +86,6 @@ wss.on('connection', async (ws) => {
                 creds: state.creds,
                 keys: makeCacheableSignalKeyStore(state.keys, pino({ level: "fatal" }).child({ level: "fatal" })),
             },
-            printQRInTerminal: true, // Enable terminal QR for server debugging
             logger: pino({ level: "info" }),
             browser: ["Psycho Bot", "Chrome", "1.0.0"],
             connectTimeoutMs: 60000,
