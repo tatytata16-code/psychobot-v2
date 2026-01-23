@@ -11,9 +11,26 @@ const RENDER_URL = process.env.RENDER_URL; // Set this in Render environment var
 const KEEP_ALIVE_ENABLED = process.env.KEEP_ALIVE === 'true' || process.env.RENDER_URL;
 const PING_INTERVAL = 5 * 60 * 1000; // 5 minutes in milliseconds
 
+// WebSocket & QR Dependencies
+const WebSocket = require('ws');
+const QRCode = require('qrcode');
+const {
+    default: makeWASocket,
+    useMultiFileAuthState,
+    DisconnectReason,
+    makeCacheableSignalKeyStore,
+    delay
+} = require("@whiskeysockets/baileys");
+const fs = require('fs-extra');
+const pino = require('pino');
+const http = require('http');
+
 app.use('/code', code);
 app.use('/pair', async (req, res, next) => {
     res.sendFile(__path + '/pair.html')
+})
+app.use('/qr', async (req, res, next) => {
+    res.sendFile(__path + '/qr.html')
 })
 app.use('/', async (req, res, next) => {
     res.sendFile(__path + '/index.html')
@@ -32,7 +49,83 @@ app.get('/ping', (req, res) => {
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
 
-app.listen(PORT, () => {
+// Create HTTP Server
+const server = http.createServer(app);
+const wss = new WebSocket.Server({ server });
+
+// WebSocket Handler for QR Code
+wss.on('connection', async (ws) => {
+    console.log('New WebSocket connection for QR pairing');
+
+    const QR_SESSION_DIR = './auth_info_qr';
+
+    try {
+        if (fs.existsSync(QR_SESSION_DIR)) {
+            fs.emptyDirSync(QR_SESSION_DIR);
+        }
+
+        const { state, saveCreds } = await useMultiFileAuthState(QR_SESSION_DIR);
+
+        const sock = makeWASocket({
+            auth: {
+                creds: state.creds,
+                keys: makeCacheableSignalKeyStore(state.keys, pino({ level: "fatal" }).child({ level: "fatal" })),
+            },
+            printQRInTerminal: false,
+            logger: pino({ level: "silent" }),
+            browser: ["Psycho Bot", "Chrome", "1.0.0"],
+        });
+
+        sock.ev.on('creds.update', saveCreds);
+
+        sock.ev.on('connection.update', async (update) => {
+            const { connection, lastDisconnect, qr } = update;
+
+            if (qr) {
+                try {
+                    const url = await QRCode.toDataURL(qr);
+                    if (ws.readyState === WebSocket.OPEN) {
+                        ws.send(JSON.stringify({ type: 'qr', qr: url }));
+                    }
+                } catch (err) {
+                    console.error('QR Gen Error:', err);
+                }
+            }
+
+            if (connection === 'open') {
+                console.log('QR Pairing Successful!');
+                const user = sock.user.id.split(':')[0];
+
+                if (ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ type: 'connected', user }));
+                }
+
+                await delay(2000);
+                sock.end();
+
+                try {
+                    const MAIN_SESSION_DIR = './session';
+                    fs.ensureDirSync(MAIN_SESSION_DIR);
+                    await fs.copy(QR_SESSION_DIR, MAIN_SESSION_DIR, { overwrite: true });
+                    console.log('Session credentials moved to ./session');
+                    fs.removeSync(QR_SESSION_DIR);
+                } catch (err) {
+                    console.error('Error moving credentials:', err);
+                }
+            }
+        });
+
+        ws.on('close', () => {
+            console.log('WebSocket closed. Cleaning up QR session...');
+            try { sock.end(); } catch { }
+        });
+
+    } catch (error) {
+        console.error('WS Error:', error);
+    }
+});
+
+server.listen(PORT, () => {
     console.log(`Server running on http://localhost:` + PORT);
 
     // Start keep-alive pinger if enabled
