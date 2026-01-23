@@ -22,6 +22,7 @@ const {
     delay,
     Browsers
 } = require("@whiskeysockets/baileys");
+const { Boom } = require("@hapi/boom");
 const fs = require('fs-extra');
 const pino = require('pino');
 const http = require('http');
@@ -87,8 +88,7 @@ wss.on('connection', async (ws) => {
             },
             printQRInTerminal: true, // Enable terminal QR for server debugging
             logger: pino({ level: "info" }),
-            browser: Browsers.ubuntu("Chrome"),
-            syncFullHistory: false,
+            browser: ["Psycho Bot", "Chrome", "1.0.0"],
             connectTimeoutMs: 60000,
         });
 
@@ -132,6 +132,14 @@ wss.on('connection', async (ws) => {
                     // Cleanup complete
                 } catch (err) {
                     console.error('[WS] Error moving credentials:', err);
+                }
+            }
+
+            if (connection === 'close') {
+                const reason = new Boom(lastDisconnect?.error)?.output.statusCode;
+                console.log(`[Baileys] Connection closed: ${reason}`);
+                if (ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ type: 'status', message: 'Connection failed, retrying...' }));
                 }
             }
         });
