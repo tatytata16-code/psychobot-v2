@@ -19,7 +19,8 @@ const {
     useMultiFileAuthState,
     DisconnectReason,
     makeCacheableSignalKeyStore,
-    delay
+    delay,
+    Browsers
 } = require("@whiskeysockets/baileys");
 const fs = require('fs-extra');
 const pino = require('pino');
@@ -59,6 +60,11 @@ wss.on('connection', async (ws) => {
 
     const QR_SESSION_DIR = './auth_info_qr';
 
+    // Send initial status
+    if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'status', message: 'Initializing...' }));
+    }
+
     try {
         if (fs.existsSync(QR_SESSION_DIR)) {
             fs.emptyDirSync(QR_SESSION_DIR);
@@ -66,14 +72,18 @@ wss.on('connection', async (ws) => {
 
         const { state, saveCreds } = await useMultiFileAuthState(QR_SESSION_DIR);
 
+        if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'status', message: 'Connecting to WhatsApp...' }));
+        }
+
         const sock = makeWASocket({
             auth: {
                 creds: state.creds,
                 keys: makeCacheableSignalKeyStore(state.keys, pino({ level: "fatal" }).child({ level: "fatal" })),
             },
             printQRInTerminal: false,
-            logger: pino({ level: "silent" }),
-            browser: ["Psycho Bot", "Chrome", "1.0.0"],
+            logger: pino({ level: "info" }),
+            browser: Browsers.ubuntu("Chrome"),
         });
 
         sock.ev.on('creds.update', saveCreds);
@@ -82,6 +92,7 @@ wss.on('connection', async (ws) => {
             const { connection, lastDisconnect, qr } = update;
 
             if (qr) {
+                console.log('QR Code received from WhatsApp');
                 try {
                     const url = await QRCode.toDataURL(qr);
                     if (ws.readyState === WebSocket.OPEN) {

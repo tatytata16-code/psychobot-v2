@@ -164,6 +164,10 @@
                     statusDiv.innerHTML = '<span style="color: #4ade80">Scan this code now!</span>';
                 }
 
+                if (data.type === 'status') {
+                    statusDiv.textContent = data.message;
+                }
+
                 if (data.type === 'connected') {
                     spinner.style.display = 'none';
                     qrImage.style.display = 'none';
