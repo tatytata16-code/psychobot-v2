@@ -191,13 +191,34 @@ rm -rf session/
 3. Connect your GitHub repository
 4. Set build command: `npm install`
 5. Set start command: `npm start`
-6. Deploy!
+6. **Add environment variable** (Important for free tier):
+   - Key: `RENDER_URL`
+   - Value: `https://your-bot-name.onrender.com` (your actual Render URL)
+7. Deploy!
+
+> **💡 Keep-Alive Feature**: The bot includes automatic self-ping to prevent Render's free tier from sleeping. See [KEEP_ALIVE.md](KEEP_ALIVE.md) for detailed setup instructions.
 
 ### Deploy to Railway
 ```bash
 railway init
 railway up
 ```
+
+### Keep Your Bot Alive 24/7 (Free Tier)
+
+The bot includes **built-in keep-alive** functionality:
+- ✅ Automatically pings itself every 14 minutes
+- ✅ Prevents Render/Railway from sleeping
+- ✅ No external services needed
+
+**Setup:**
+1. Set `RENDER_URL` environment variable to your bot's URL
+2. The keep-alive service starts automatically
+3. Monitor logs to confirm it's working
+
+**Alternative:** Use [UptimeRobot](https://uptimerobot.com) for external monitoring.
+
+📖 **Full Guide**: See [KEEP_ALIVE.md](KEEP_ALIVE.md) for complete instructions.
 
 ---
 
