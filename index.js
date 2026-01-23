@@ -26,18 +26,7 @@ const fs = require('fs-extra');
 const pino = require('pino');
 const http = require('http');
 
-app.use('/code', code);
-app.use('/pair', async (req, res, next) => {
-    res.sendFile(__path + '/pair.html')
-})
-app.use('/qr', async (req, res, next) => {
-    res.sendFile(__path + '/qr.html')
-})
-app.use('/', async (req, res, next) => {
-    res.sendFile(__path + '/index.html')
-})
-
-// Health check endpoint
+// Health check endpoint (must be before other routes)
 app.get('/ping', (req, res) => {
     res.status(200).json({
         status: 'alive',
@@ -46,6 +35,17 @@ app.get('/ping', (req, res) => {
         service: 'Psycho Bot V2'
     });
 });
+
+app.use('/code', code);
+app.use('/pair', async (req, res, next) => {
+    res.sendFile(__path + '/pair.html')
+})
+app.use('/qr', async (req, res, next) => {
+    res.sendFile(__path + '/qr.html')
+})
+app.get('/', async (req, res, next) => {
+    res.sendFile(__path + '/index.html')
+})
 
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
@@ -83,7 +83,8 @@ wss.on('connection', async (ws) => {
             },
             printQRInTerminal: false,
             logger: pino({ level: "info" }),
-            browser: Browsers.ubuntu("Chrome"),
+            browser: Browsers.macOS("Desktop"),
+            connectTimeoutMs: 60000,
         });
 
         sock.ev.on('creds.update', saveCreds);
