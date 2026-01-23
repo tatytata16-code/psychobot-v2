@@ -207,7 +207,7 @@ railway up
 ### Keep Your Bot Alive 24/7 (Free Tier)
 
 The bot includes **built-in keep-alive** functionality:
-- ✅ Automatically pings itself every 14 minutes
+- ✅ Automatically pings itself every 5 minutes
 - ✅ Prevents Render/Railway from sleeping
 - ✅ No external services needed
 

@@ -9,7 +9,7 @@ require('events').EventEmitter.defaultMaxListeners = 500;
 // Keep-Alive Configuration
 const RENDER_URL = process.env.RENDER_URL; // Set this in Render environment variables
 const KEEP_ALIVE_ENABLED = process.env.KEEP_ALIVE === 'true' || process.env.RENDER_URL;
-const PING_INTERVAL = 14 * 60 * 1000; // 14 minutes in milliseconds
+const PING_INTERVAL = 5 * 60 * 1000; // 5 minutes in milliseconds
 
 app.use('/code', code);
 app.use('/pair', async (req, res, next) => {
@@ -38,7 +38,7 @@ app.listen(PORT, () => {
     // Start keep-alive pinger if enabled
     if (KEEP_ALIVE_ENABLED) {
         const url = RENDER_URL || `http://localhost:${PORT}`;
-        console.log(`🔄 Keep-Alive enabled. Pinging ${url}/ping every 14 minutes`);
+        console.log(`🔄 Keep-Alive enabled. Pinging ${url}/ping every 5 minutes`);
 
         // Self-ping to keep alive on Render free tier
         setInterval(async () => {

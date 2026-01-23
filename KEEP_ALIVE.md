@@ -9,7 +9,7 @@ Render's **free tier** puts services to sleep after **15 minutes of inactivity**
 ## 🚀 How It Works
 
 The bot now includes an **automatic self-ping service** that:
-- ✅ Pings itself every **14 minutes**
+- ✅ Pings itself every **5 minutes**
 - ✅ Checks health status via `/ping` endpoint
 - ✅ Logs uptime and status
 - ✅ Only runs when deployed (not in local development)
@@ -63,13 +63,13 @@ If you don't want to specify the URL:
 
 2. Look for these messages:
    ```
-   🔄 Keep-Alive enabled. Pinging https://your-bot.onrender.com/ping every 14 minutes
+   🔄 Keep-Alive enabled. Pinging https://your-bot.onrender.com/ping every 5 minutes
    ✅ Keep-Alive service started
    ```
 
-3. Every 14 minutes, you should see:
+3. Every 5 minutes, you should see:
    ```
-   ✅ Keep-Alive ping successful: alive | Uptime: 840s
+   ✅ Keep-Alive ping successful: alive | Uptime: 300s
    ```
 
 ### Test the Health Endpoint
@@ -103,9 +103,9 @@ You should see:
 
 ### Timing
 
-- **Ping Interval**: 14 minutes (840,000ms)
+- **Ping Interval**: 5 minutes (300,000ms)
 - **Render Sleep Time**: 15 minutes of inactivity
-- **Safety Margin**: 1 minute buffer
+- **Safety Margin**: 10 minute buffer before sleep
 
 ---
 
@@ -155,13 +155,13 @@ If you see `❌ Keep-Alive ping failed`:
 
 1. **Check URL**: Make sure `RENDER_URL` is correct
 2. **Check Service**: Verify service is running on Render
-3. **Network Issues**: Temporary - will retry in 14 minutes
+3. **Network Issues**: Temporary - will retry in 5 minutes
 
 ### Bot Still Sleeping
 
 If bot sleeps despite keep-alive:
 
-1. **Verify logs**: Confirm pings are happening every 14 minutes
+1. **Verify logs**: Confirm pings are happening every 5 minutes
 2. **Check URL**: Must be YOUR actual Render URL
 3. **Consider upgrading**: Free tier has limitations
 4. **Use external monitor**: UptimeRobot as backup
@@ -226,9 +226,9 @@ RENDER_URL=https://your-bot-name.onrender.com
 
 ### Expected Log Output:
 ```
-🔄 Keep-Alive enabled. Pinging https://psychobot-v2.onrender.com/ping every 14 minutes
+🔄 Keep-Alive enabled. Pinging https://psychobot-v2.onrender.com/ping every 5 minutes
 ✅ Keep-Alive service started
-✅ Keep-Alive ping successful: alive | Uptime: 840s
+✅ Keep-Alive ping successful: alive | Uptime: 300s
 ```
 
 ---
