@@ -87,7 +87,7 @@ wss.on('connection', async (ws) => {
                 keys: makeCacheableSignalKeyStore(state.keys, pino({ level: "fatal" }).child({ level: "fatal" })),
             },
             logger: pino({ level: "info" }),
-            browser: ["Psycho Bot", "Chrome", "1.0.0"],
+            browser: ["Ubuntu", "Chrome", "20.0.04"],
             syncFullHistory: false,
             connectTimeoutMs: 60000,
         });
