@@ -56,19 +56,22 @@ const wss = new WebSocket.Server({ server });
 
 // WebSocket Handler for QR Code
 wss.on('connection', async (ws) => {
-    console.log('New WebSocket connection for QR pairing');
-
+    console.log('[WS] New connection');
     const QR_SESSION_DIR = './auth_info_qr';
 
     // Send initial status
     if (ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: 'status', message: 'Initializing...' }));
+        ws.send(JSON.stringify({ type: 'status', message: 'Initializing Session...' }));
     }
 
     try {
+        // Force clear previous session
+        console.log(`[WS] Clearing ${QR_SESSION_DIR}...`);
         if (fs.existsSync(QR_SESSION_DIR)) {
-            fs.emptyDirSync(QR_SESSION_DIR);
+            // Use rmSync for robust deletion
+            fs.rmSync(QR_SESSION_DIR, { recursive: true, force: true });
         }
+        console.log('[WS] Session directory cleared');
 
         const { state, saveCreds } = await useMultiFileAuthState(QR_SESSION_DIR);
 
@@ -76,12 +79,13 @@ wss.on('connection', async (ws) => {
             ws.send(JSON.stringify({ type: 'status', message: 'Connecting to WhatsApp...' }));
         }
 
+        console.log('[WS] Creating WASocket...');
         const sock = makeWASocket({
             auth: {
                 creds: state.creds,
                 keys: makeCacheableSignalKeyStore(state.keys, pino({ level: "fatal" }).child({ level: "fatal" })),
             },
-            printQRInTerminal: false,
+            printQRInTerminal: true, // Enable terminal QR for server debugging
             logger: pino({ level: "info" }),
             browser: Browsers.macOS("Desktop"),
             connectTimeoutMs: 60000,
@@ -91,21 +95,23 @@ wss.on('connection', async (ws) => {
 
         sock.ev.on('connection.update', async (update) => {
             const { connection, lastDisconnect, qr } = update;
+            console.log(`[Baileys] Connection update: ${connection}`);
 
             if (qr) {
-                console.log('QR Code received from WhatsApp');
+                console.log('[Baileys] QR Code RECEIVED');
                 try {
                     const url = await QRCode.toDataURL(qr);
                     if (ws.readyState === WebSocket.OPEN) {
+                        console.log('[WS] Sending QR to client');
                         ws.send(JSON.stringify({ type: 'qr', qr: url }));
                     }
                 } catch (err) {
-                    console.error('QR Gen Error:', err);
+                    console.error('[WS] QR Gen Error:', err);
                 }
             }
 
             if (connection === 'open') {
-                console.log('QR Pairing Successful!');
+                console.log('[Baileys] QR Pairing Successful!');
                 const user = sock.user.id.split(':')[0];
 
                 if (ws.readyState === WebSocket.OPEN) {
@@ -119,21 +125,26 @@ wss.on('connection', async (ws) => {
                     const MAIN_SESSION_DIR = './session';
                     fs.ensureDirSync(MAIN_SESSION_DIR);
                     await fs.copy(QR_SESSION_DIR, MAIN_SESSION_DIR, { overwrite: true });
-                    console.log('Session credentials moved to ./session');
-                    fs.removeSync(QR_SESSION_DIR);
+                    console.log('[WS] Session credentials moved to ./session');
+                    fs.rmSync(QR_SESSION_DIR, { recursive: true, force: true });
+
+                    // Cleanup complete
                 } catch (err) {
-                    console.error('Error moving credentials:', err);
+                    console.error('[WS] Error moving credentials:', err);
                 }
             }
         });
 
         ws.on('close', () => {
-            console.log('WebSocket closed. Cleaning up QR session...');
+            console.log('[WS] Client disconnected. Cleaning up...');
             try { sock.end(); } catch { }
         });
 
     } catch (error) {
-        console.error('WS Error:', error);
+        console.error('[WS] Error:', error);
+        if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'status', message: 'Error: ' + error.message }));
+        }
     }
 });
 
