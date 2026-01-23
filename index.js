@@ -87,7 +87,8 @@ wss.on('connection', async (ws) => {
             },
             printQRInTerminal: true, // Enable terminal QR for server debugging
             logger: pino({ level: "info" }),
-            browser: Browsers.macOS("Desktop"),
+            browser: Browsers.ubuntu("Chrome"),
+            syncFullHistory: false,
             connectTimeoutMs: 60000,
         });
 
