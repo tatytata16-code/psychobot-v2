@@ -88,6 +88,7 @@ wss.on('connection', async (ws) => {
             },
             logger: pino({ level: "info" }),
             browser: ["Psycho Bot", "Chrome", "1.0.0"],
+            syncFullHistory: false,
             connectTimeoutMs: 60000,
         });
 
