@@ -460,12 +460,10 @@ const PING_INTERVAL = 5 * 60 * 1000; // 5 minutes
 if (process.env.RENDER || process.env.RENDER_URL || process.env.KEEP_ALIVE) {
     console.log(chalk.blue("🔄 Auto-Ping Activated to keep bot alive."));
     setInterval(() => {
-        const url = (process.env.RENDER_URL || `http://localhost:${PORT}`).replace(/\/$/, "");
-        const requester = url.startsWith('https') ? https : http;
-        requester.get(`${url}/ping`, (res) => {
-            if (res.statusCode === 200) {
-            } else {
-                console.error(`[Keep-Alive] Ping Failed: ${res.statusCode} at ${url}/ping`);
+        const url = `http://localhost:${PORT}`;
+        http.get(`${url}/ping`, (res) => {
+            if (res.statusCode !== 200) {
+                console.error(`[Keep-Alive] Internal Ping Failed: ${res.statusCode}`);
             }
         }).on('error', (e) => console.error(`[Keep-Alive] Error: ${e.message}`));
     }, PING_INTERVAL);
