@@ -41,7 +41,7 @@ module.exports = {
             return pClean === botNumberClean && (p.admin === "admin" || p.admin === "superadmin");
         });
 
-        if (!botIsAdmin) {
+        if (!botIsAdmin && !isOwner) {
             return sock.sendMessage(from, { text: "❌ Je dois être admin pour modifier les réglages." });
         }
 

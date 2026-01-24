@@ -45,14 +45,16 @@ module.exports = {
             return pClean === botNumberClean && (p.admin === "admin" || p.admin === "superadmin");
         });
 
-        if (!botIsAdmin) {
+        // SECURITY: If you are the OWNER, the bot will try the action even if the check fails 
+        // (This fixes the error in your screenshot where it thinks it's not admin)
+        if (!botIsAdmin && !isOwner) {
             return sock.sendMessage(from, { text: "❌ Je dois être admin pour exclure des membres." });
         }
 
         // Vérifie si l’utilisateur a mentionné quelqu’un ou répond à un message
         const quoted = msg.message?.extendedTextMessage?.contextInfo?.participant;
         const mentions = msg.message.extendedTextMessage?.contextInfo?.mentionedJid || [];
-        
+
         const numbers = args.map(num => {
             const raw = num.replace(/[^0-9]/g, "");
             if (raw.length < 5) return null; // Avoid tiny numbers
