@@ -33,8 +33,8 @@ const PORT = process.env.PORT || 10000;
 const AUTH_FOLDER = path.join(__dirname, "session"); // Keep original session folder
 const PREFIX = "!";
 const BOT_NAME = "PSYCHO BOT";
-const TARGET_NUMBER = "237696814391"; // Personal Number
-const OWNER_JID = "237696814391@s.whatsapp.net";
+const OWNER_PN = "237696814391"; // Phone Number
+const OWNER_LID = "250865332039895"; // Your Linked ID from logs
 const startTime = new Date();
 
 let reconnectAttempts = 0;
@@ -292,7 +292,9 @@ async function startBot() {
 
         // AI Auto-Reply for Greetings (No Prefix)
         // Skip if message is from the bot itself or the owner
-        const isFromOwner = msg.key.fromMe || (remoteJid && remoteJid.includes(TARGET_NUMBER));
+        const msgSender = msg.key.participant || msg.participant || msg.key.remoteJid;
+        const msgSenderClean = msgSender.split(':')[0].split('@')[0];
+        const isFromOwner = msg.key.fromMe || msgSenderClean === OWNER_PN || msgSenderClean === OWNER_LID;
 
         if (!text.startsWith(PREFIX) && !isFromOwner) {
             const lowerText = text.toLowerCase().trim();

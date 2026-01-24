@@ -10,7 +10,8 @@ module.exports = {
         const cleanJid = (jid) => jid ? jid.split(':')[0].split('@')[0] : "";
         const sender = msg.key.participant || msg.participant || msg.key.remoteJid;
         const senderClean = cleanJid(sender);
-        const ownerNumberClean = "237696814391";
+        const OWNER_PN = "237696814391";
+        const OWNER_LID = "250865332039895";
 
         let isAdmin = false;
         if (groupMetadata) {
@@ -20,7 +21,7 @@ module.exports = {
             });
         }
 
-        const isOwner = senderClean === ownerNumberClean;
+        const isOwner = senderClean === OWNER_PN || senderClean === OWNER_LID;
 
         if (!isOwner && !isAdmin && from.endsWith("@g.us")) {
             return sock.sendMessage(from, { text: "❌ Tu dois être admin pour utiliser cette commande." });

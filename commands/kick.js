@@ -4,7 +4,6 @@ module.exports = {
     adminOnly: true,
     run: async ({ sock, msg, args }) => {
         const from = msg.key.remoteJid;
-        const MY_NUMBER = "237696814391@s.whatsapp.net"; // Ton numéro personnel
 
         if (!from.endsWith("@g.us")) {
             return sock.sendMessage(from, { text: "❌ Cette commande ne fonctionne que dans un groupe." });
@@ -12,20 +11,20 @@ module.exports = {
 
         const groupMetadata = await sock.groupMetadata(from);
 
-        // Helper to clean JIDs (remove :88 device suffix)
         const cleanJid = (jid) => jid ? jid.split(':')[0].split('@')[0] : "";
 
         const sender = msg.key.participant || msg.participant || msg.key.remoteJid;
         const senderClean = cleanJid(sender);
         const botNumberClean = cleanJid(sock.user.id);
-        const ownerNumberClean = "237696814391"; // Your cleaned number
+        const OWNER_PN = "237696814391";
+        const OWNER_LID = "250865332039895";
 
         const senderIsAdmin = groupMetadata.participants.some(p => {
             const pClean = cleanJid(p.id);
             return pClean === senderClean && (p.admin === "admin" || p.admin === "superadmin");
         });
 
-        const isOwner = senderClean === ownerNumberClean;
+        const isOwner = senderClean === OWNER_PN || senderClean === OWNER_LID;
 
         console.log("========== [DEBUG KICK] ==========");
         console.log("Sender Clean  :", senderClean);
@@ -50,7 +49,13 @@ module.exports = {
 
         // Vérifie si l’utilisateur a mentionné quelqu’un
         const mentions = msg.message.extendedTextMessage?.contextInfo?.mentionedJid || [];
-        const numbers = args.map(num => num.replace(/[^0-9]/g, "") + "@s.whatsapp.net");
+        const numbers = args.map(num => {
+            const raw = num.replace(/[^0-9]/g, "");
+            if (!raw) return null;
+            // Short = Phone Number, Long (>14) = LID
+            const suffix = raw.length > 14 ? "@lid" : "@s.whatsapp.net";
+            return raw + suffix;
+        }).filter(n => n !== null);
 
         // Liste des JIDs à exclure (hors bot et sender)
         const toRemove = [...mentions, ...numbers].filter(jid => {
