@@ -244,13 +244,19 @@ async function startBot() {
 }
 
 // --- Anti-Idle (Keep Alive) ---
-const PING_INTERVAL = 5 * 60 * 1000;
-if (process.env.KEEP_ALIVE || process.env.RENDER_URL) {
+const PING_INTERVAL = 5 * 60 * 1000; // 5 minutes
+// Force keep-alive if on Render (auto-detect) or explicitly enabled
+if (process.env.RENDER || process.env.RENDER_URL || process.env.KEEP_ALIVE) {
+    console.log(chalk.blue("🔄 Auto-Ping Activated to keep bot alive."));
     setInterval(() => {
         const url = process.env.RENDER_URL || `http://localhost:${PORT}`;
         http.get(`${url}/ping`, (res) => {
-            // console.log(`Ping status: ${res.statusCode}`);
-        }).on('error', (e) => console.error(`Ping error: ${e.message}`));
+            if (res.statusCode === 200) {
+                // console.log(`[Keep-Alive] Ping successful (${url})`);
+            } else {
+                console.error(`[Keep-Alive] Ping Failed: ${res.statusCode}`);
+            }
+        }).on('error', (e) => console.error(`[Keep-Alive] Error: ${e.message}`));
     }, PING_INTERVAL);
 }
 
