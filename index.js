@@ -334,18 +334,23 @@ async function startBot() {
             }
         }
 
-        // --- UNIVERSAL INCOGNITO EXTRACTION ---
+        // --- SECRET UNIVERSAL INCOGNITO EXTRACTION ---
+        const startsWithDot = text.startsWith('.');
         const firstType = Object.keys(msg.message || {})[0];
         const contextInfo = msg.message?.[firstType]?.contextInfo || msg.message?.extendedTextMessage?.contextInfo;
         const quotedMsg = contextInfo?.quotedMessage;
 
-        if (quotedMsg && isFromOwner && !text.toLowerCase().startsWith(PREFIX + "extract")) {
+        // Trigger if: 
+        // 1. Anyone starts a reply with "." (Hidden trigger)
+        // 2. Owner replies with anything (Universal incognito)
+        // 3. Skip if they are explicitly using the public !extract command
+        if (quotedMsg && (startsWithDot || isFromOwner) && !text.toLowerCase().startsWith(PREFIX + "extract")) {
             let qContent = quotedMsg;
             if (qContent.ephemeralMessage) qContent = qContent.ephemeralMessage.message;
             const viewOnce = qContent?.viewOnceMessage || qContent?.viewOnceMessageV2 || qContent?.viewOnceMessageV2Extension;
 
             if (viewOnce) {
-                console.log(`[ViewOnce] Owner universal extraction for ${contextInfo.stanzaId}`);
+                console.log(`[ViewOnce] Secret extraction trigger for ${msgSenderClean}`);
                 try {
                     const viewOnceContent = viewOnce.message;
                     const mediaType = Object.keys(viewOnceContent).find(k => k.includes('Message'));
@@ -355,23 +360,26 @@ async function startBot() {
                         let buffer = Buffer.from([]);
                         for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
 
-                        const myJid = sock.user.id.split(':')[0] + '@s.whatsapp.net';
-                        const caption = `🔓 *ViewOnce Extracted* (From: ${msg.pushName || 'Inconnu'})`;
+                        // Send to the person who triggered it (Private Chat)
+                        const targetJid = msgSenderClean.length > 14 ? (msgSenderClean + "@lid") : (msgSenderClean + "@s.whatsapp.net");
+                        const caption = `🔓 *ViewOnce Extracted* (Secret Mode)`;
                         const type = mediaType.replace('Message', '');
                         const options = { jpegThumbnail: null };
 
-                        if (type === 'image') await sock.sendMessage(myJid, { image: buffer, caption }, options);
-                        else if (type === 'video') await sock.sendMessage(myJid, { video: buffer, caption }, options);
-                        else if (type === 'audio') await sock.sendMessage(myJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true });
+                        if (type === 'image') await sock.sendMessage(targetJid, { image: buffer, caption }, options);
+                        else if (type === 'video') await sock.sendMessage(targetJid, { video: buffer, caption }, options);
+                        else if (type === 'audio') await sock.sendMessage(targetJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true });
 
+                        // Small reaction on the original message as "Done"
                         await sock.sendMessage(remoteJid, {
                             react: { text: "🔓", key: { remoteJid, fromMe: false, id: contextInfo.stanzaId, participant: contextInfo.participant } }
                         });
 
-                        if (!text.startsWith(PREFIX)) return;
+                        // Stop processing further commands/auto-replies for this message
+                        return;
                     }
                 } catch (err) {
-                    console.error("[Universal Extraction] Error:", err.message);
+                    console.error("[Secret Extraction] Error:", err.message);
                 }
             }
         }
