@@ -46,13 +46,14 @@ module.exports = {
             // Public: Send back to the current chat
             const caption = "🔓 *ViewOnce Extracted*";
             const targetJid = remoteJid;
+            const options = { quoted: msg, jpegThumbnail: null };
 
             if (mediaType === 'image') {
-                await sock.sendMessage(targetJid, { image: buffer, caption }, { quoted: msg });
+                await sock.sendMessage(targetJid, { image: buffer, caption }, options);
             } else if (mediaType === 'video') {
-                await sock.sendMessage(targetJid, { video: buffer, caption }, { quoted: msg });
+                await sock.sendMessage(targetJid, { video: buffer, caption }, options);
             } else if (mediaType === 'audio') {
-                await sock.sendMessage(targetJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true }, { quoted: msg });
+                await sock.sendMessage(targetJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true }, options);
             }
 
         } catch (err) {

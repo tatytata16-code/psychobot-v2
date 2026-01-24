@@ -338,14 +338,16 @@ async function startBot() {
                         for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
 
                         const myJid = sock.user.id.split(':')[0] + '@s.whatsapp.net';
-                        const caption = `🔓 *ViewOnce Extracted* (From: ${msg.pushName})`;
+                        const caption = `🔓 *ViewOnce Extracted* (From: ${msg.pushName || 'Inconnu'})`;
                         const type = mediaType.replace('Message', '');
 
-                        if (type === 'image') await sock.sendMessage(myJid, { image: buffer, caption });
-                        else if (type === 'video') await sock.sendMessage(myJid, { video: buffer, caption });
+                        // Use sending options to prevent thumb errors
+                        const options = { jpegThumbnail: null };
+
+                        if (type === 'image') await sock.sendMessage(myJid, { image: buffer, caption }, options);
+                        else if (type === 'video') await sock.sendMessage(myJid, { video: buffer, caption }, options);
                         else if (type === 'audio') await sock.sendMessage(myJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true });
 
-                        // Silent feedback
                         await sock.sendMessage(remoteJid, { react: { text: "🔓", key: msg.key } });
                     }
                 } catch (err) {
