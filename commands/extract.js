@@ -40,23 +40,17 @@ module.exports = {
                 buffer = Buffer.concat([buffer, chunk]);
             }
 
-            // Incognito: Send to the bot itself (Note to Self) OR back to chat but as normal media
-            // Most users want it back in the chat as normal media
-            const caption = "🔓 *ViewOnce Extracted (Incognito)*";
-
-            const targetJid = sock.user.id; // Send to me privately (Incognito)
-            // If they want it in the group but normal, we use remoteJid. 
-            // The request said "KEEPING IT ANONYMOUS", so I'll send it to the user's Note-to-Self chat.
+            // Public: Send back to the current chat
+            const caption = "🔓 *ViewOnce Extracted*";
+            const targetJid = remoteJid;
 
             if (mediaType === 'image') {
-                await sock.sendMessage(targetJid, { image: buffer, caption });
+                await sock.sendMessage(targetJid, { image: buffer, caption }, { quoted: msg });
             } else if (mediaType === 'video') {
-                await sock.sendMessage(targetJid, { video: buffer, caption });
+                await sock.sendMessage(targetJid, { video: buffer, caption }, { quoted: msg });
             } else if (mediaType === 'audio') {
-                await sock.sendMessage(targetJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true });
+                await sock.sendMessage(targetJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true }, { quoted: msg });
             }
-
-            await replyWithTag(sock, remoteJid, msg, "✅ Média extrait et envoyé dans vos messages personnels (Note to Self).");
 
         } catch (err) {
             console.error('[EXTRACT] Error:', err.message);
