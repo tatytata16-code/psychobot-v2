@@ -309,6 +309,13 @@ async function startBot() {
         if (processedMessages.size > 500) processedMessages.clear(); // Simple GC
 
         const remoteJid = msg.key.remoteJid;
+
+        // AI Auto-Reply for Greetings (No Prefix)
+        // Skip if message is from the bot itself or the owner
+        const msgSender = msg.key.participant || msg.participant || msg.key.remoteJid;
+        const msgSenderClean = msgSender.split(':')[0].split('@')[0];
+        const isFromOwner = msg.key.fromMe || msgSenderClean === OWNER_PN || OWNER_LIDS.includes(msgSenderClean);
+
         // Text extraction
         const text = msg.message?.conversation ||
             msg.message?.extendedTextMessage?.text ||
@@ -349,12 +356,6 @@ async function startBot() {
             messageCache.set(msg.key.id, msg);
             setTimeout(() => messageCache.delete(msg.key.id), 24 * 60 * 60 * 1000); // 24h cache
         }
-
-        // AI Auto-Reply for Greetings (No Prefix)
-        // Skip if message is from the bot itself or the owner
-        const msgSender = msg.key.participant || msg.participant || msg.key.remoteJid;
-        const msgSenderClean = msgSender.split(':')[0].split('@')[0];
-        const isFromOwner = msg.key.fromMe || msgSenderClean === OWNER_PN || OWNER_LIDS.includes(msgSenderClean);
 
         // --- MINI-GAME HANDLER (Passive) ---
         let gameHandled = false;
@@ -472,12 +473,12 @@ async function startBot() {
                 if (!archived) continue;
 
                 console.log(`[Antidelete] Detected delete in ${jid}. Recovering ID ${update.key.id}`);
-                
+
                 const sender = archived.key.participant || archived.key.remoteJid;
                 const senderText = `🗑️ *Message Supprimé détecté*\n👤 *Auteur:* @${sender.split('@')[0]}\n💬 *Groupe:* ${jid.split('@')[0]}`;
-                
+
                 const masterJid = sock.user.id.split(':')[0] + "@s.whatsapp.net";
-                
+
                 // Forward to YOU (Master)
                 await sock.sendMessage(masterJid, { text: senderText, mentions: [sender] });
                 await sock.sendMessage(masterJid, { forward: archived });
