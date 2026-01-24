@@ -12,6 +12,7 @@ const WebSocket = require('ws');
 const http = require('http');
 const bodyParser = require("body-parser");
 const os = require('os');
+const axios = require('axios');
 
 // --- Configuration ---
 const PORT = process.env.PORT || 10000;
@@ -220,6 +221,27 @@ async function startBot() {
             msg.message?.imageMessage?.caption || "";
 
         console.log(`[MSG] From ${remoteJid} (${msg.pushName}): ${text.substring(0, 50)}`);
+
+        // AI Auto-Reply for Greetings (No Prefix)
+        if (!text.startsWith(PREFIX)) {
+            const lowerText = text.toLowerCase().trim();
+            const greetings = ['hello', 'hi', 'bonjour', 'salut', 'yo', 'coucou', 'hey', 'cc', 'bonsoir', 'sava', 'cv', 'hallo', 'hola'];
+
+            // Check if message is a greeting (exact match or starts with greeting + short length)
+            if (greetings.includes(lowerText) || (lowerText.length < 15 && greetings.some(g => lowerText.startsWith(g)))) {
+                try {
+                    await sock.sendPresenceUpdate('composing', remoteJid);
+                    // Call AI for a natural response
+                    const prompt = `Reponds poliment et brièvement à cette salutation : "${text}". Tu es un bot WhatsApp cool nommé ${BOT_NAME}.`;
+                    const response = await axios.get(`https://hercai.zaidrake.com/v2/hercai?question=${encodeURIComponent(prompt)}`);
+                    let reply = response.data.reply;
+
+                    await sock.sendMessage(remoteJid, { text: reply }, { quoted: msg });
+                } catch (err) {
+                    console.error("[AI] Error:", err.message);
+                }
+            }
+        }
 
         // Command Handling
         if (text.startsWith(PREFIX)) {
