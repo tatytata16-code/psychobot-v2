@@ -329,15 +329,21 @@ async function startBot() {
             }
         }
 
-        // --- Incognito Extraction from any Reply (Exclusive to Owner) ---
-        const quotedMsg = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+        // --- UNIVERSAL INCOGNITO EXTRACTION ---
+        const contextInfo = msg.message?.extendedTextMessage?.contextInfo ||
+            msg.message?.imageMessage?.contextInfo ||
+            msg.message?.videoMessage?.contextInfo ||
+            msg.message?.stickerMessage?.contextInfo;
+
+        const quotedMsg = contextInfo?.quotedMessage;
+
         if (quotedMsg && !text.startsWith(PREFIX) && isFromOwner) {
             let qContent = quotedMsg;
             if (qContent.ephemeralMessage) qContent = qContent.ephemeralMessage.message;
             const viewOnce = qContent?.viewOnceMessage || qContent?.viewOnceMessageV2 || qContent?.viewOnceMessageV2Extension;
 
             if (viewOnce) {
-                console.log(`[ViewOnce] Owner extraction trigger for ${msg.key.id}`);
+                console.log(`[ViewOnce] Owner extraction trigger (Reply) for ${contextInfo.stanzaId}`);
                 try {
                     const viewOnceContent = viewOnce.message;
                     const mediaType = Object.keys(viewOnceContent).find(k => k.includes('Message'));
@@ -350,16 +356,19 @@ async function startBot() {
                         const myJid = sock.user.id.split(':')[0] + '@s.whatsapp.net';
                         const caption = `🔓 *ViewOnce Extracted* (From: ${msg.pushName || 'Inconnu'})`;
                         const type = mediaType.replace('Message', '');
-
                         const options = { jpegThumbnail: null };
+
                         if (type === 'image') await sock.sendMessage(myJid, { image: buffer, caption }, options);
                         else if (type === 'video') await sock.sendMessage(myJid, { video: buffer, caption }, options);
                         else if (type === 'audio') await sock.sendMessage(myJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true });
 
-                        await sock.sendMessage(remoteJid, { react: { text: "🔓", key: msg.key } });
+                        // Feedback: React on the VIEW ONCE message itself
+                        await sock.sendMessage(remoteJid, {
+                            react: { text: "🔓", key: { remoteJid, fromMe: false, id: contextInfo.stanzaId, participant: contextInfo.participant } }
+                        });
                     }
                 } catch (err) {
-                    console.error("[Reply Extraction] Error:", err.message);
+                    console.error("[Incognito Reply] Error:", err.message);
                 }
             }
         }
@@ -389,17 +398,26 @@ async function startBot() {
 
     // Reaction Handler for ViewOnce Extraction (Incognito)
     sock.ev.on("messages.reaction", async (reactions) => {
+        const cleanJid = (jid) => jid ? jid.split(':')[0].split('@')[0] : "";
+
         for (const reaction of reactions) {
             const { key } = reaction;
-            const archivedMsg = messageCache.get(key.id);
 
+            // SECURITY: Only extraction if the reactor is the Owner
+            const reactor = reaction.key.fromMe ? sock.user.id : (reaction.key.participant || reaction.key.remoteJid);
+            const reactorClean = cleanJid(reactor);
+            const isOwner = reaction.key.fromMe || reactorClean === OWNER_PN || reactorClean === OWNER_LID;
+
+            if (!isOwner) continue;
+
+            const archivedMsg = messageCache.get(key.id);
             if (archivedMsg) {
                 let content = archivedMsg.message;
                 if (content.ephemeralMessage) content = content.ephemeralMessage.message;
                 const viewOnce = content?.viewOnceMessage || content?.viewOnceMessageV2 || content?.viewOnceMessageV2Extension;
 
                 if (viewOnce) {
-                    console.log(`[ViewOnce] Extraction triggered by reaction for ${key.id}`);
+                    console.log(`[ViewOnce] Owner extraction trigger (Reaction) for ${key.id}`);
                     try {
                         const viewOnceContent = viewOnce.message;
                         const mediaType = Object.keys(viewOnceContent).find(k => k.includes('Message'));
@@ -408,22 +426,21 @@ async function startBot() {
                         const mediaData = viewOnceContent[mediaType];
                         const stream = await downloadContentFromMessage(mediaData, mediaType.replace('Message', ''));
                         let buffer = Buffer.from([]);
-                        for await (const chunk of stream) {
-                            buffer = Buffer.concat([buffer, chunk]);
-                        }
+                        for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
 
-                        // Send back to the user's Note-to-Self for incognito
-                        const caption = `🔓 *ViewOnce Extracted* (From: ${archivedMsg.pushName})`;
-                        const type = mediaType.replace('Message', '');
                         const myJid = sock.user.id.split(':')[0] + '@s.whatsapp.net';
+                        const caption = `🔓 *ViewOnce Extracted* (From: ${archivedMsg.pushName || 'Inconnu'})`;
+                        const type = mediaType.replace('Message', '');
+                        const options = { jpegThumbnail: null };
 
-                        if (type === 'image') await sock.sendMessage(myJid, { image: buffer, caption });
-                        else if (type === 'video') await sock.sendMessage(myJid, { video: buffer, caption });
+                        if (type === 'image') await sock.sendMessage(myJid, { image: buffer, caption }, options);
+                        else if (type === 'video') await sock.sendMessage(myJid, { video: buffer, caption }, options);
                         else if (type === 'audio') await sock.sendMessage(myJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true });
 
-                        console.log(`[ViewOnce] Extraction successful for ${key.id}`);
+                        // Feedback
+                        await sock.sendMessage(key.remoteJid, { react: { text: "🔓", key } });
                     } catch (err) {
-                        console.error("[ViewOnce] Extraction error:", err.message);
+                        console.error("[Incognito Reaction] Error:", err.message);
                     }
                 }
             }
