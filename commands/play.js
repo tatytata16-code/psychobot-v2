@@ -1,90 +1,66 @@
-
-// commands/play.js
 const fs = require('fs');
 const path = require('path');
-const log = require('../logger')(module);
 const yts = require('yt-search');
-const ddownr = require('denethdev-ytmp3');
-const fetch = require('node-fetch');
-
-// 🔹 Liste de mots interdits
-const explicitWords = [
-    'porn','porno','xxx','sex','sexe','18+','nsfw','erotic','erotique','nude',
-    'bite','zizi','chatte','mbombo'
-];
-
-function isExplicit(text) {
-    return explicitWords.some(word => text.toLowerCase().includes(word));
-}
-
-function formatDuration(seconds) {
-    const minutes = Math.floor(seconds / 60);
-    const remainingSeconds = Math.floor(seconds % 60);
-    return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
-}
+const axios = require('axios');
 
 module.exports = {
     name: 'play',
-    description: "Recherche et envoie une chanson depuis YouTube.",
-    adminOnly: false,
+    description: "Recherche et télécharge une musique YouTube.",
     run: async ({ sock, msg, args, replyWithTag }) => {
-        const remoteJid = msg.key.remoteJid;
         const query = args.join(" ");
+        const from = msg.key.remoteJid;
 
-        if (!query) return replyWithTag(sock, remoteJid, msg, "❌ Veuillez entrer le nom d'une chanson.");
-        if (isExplicit(query)) return replyWithTag(sock, remoteJid, msg, "❌ Contenu explicite interdit.");
+        if (!query) return replyWithTag(sock, from, msg, "❌ Entrez le nom d'une musique.");
 
-        // Dossier temporaire
         const tempDir = path.join(__dirname, "../temp");
         if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
 
-        let tempPath = '';
-
         try {
-            await replyWithTag(sock, remoteJid, msg, `🔎 Recherche de "${query}"...`);
-
-            // --- Recherche sur YouTube ---
+            await replyWithTag(sock, from, msg, `🔎 Recherche de "${query}"...`);
             const search = await yts(query);
-            const videoInfo = search.videos[0];
-            if (!videoInfo) return replyWithTag(sock, remoteJid, msg, "❌ Aucun résultat trouvé.");
-            if (isExplicit(videoInfo.title)) return replyWithTag(sock, remoteJid, msg, "❌ Contenu explicite interdit.");
+            const video = search.videos[0];
 
-            // --- Infos chanson ---
-            const formattedDuration = formatDuration(videoInfo.seconds);
-            const caption = `
-🎵 *${videoInfo.title}*
-👤 ${videoInfo.author.name}
-⏱️ ${formattedDuration}
-👁️ ${videoInfo.views.toLocaleString()} vues
-`;
+            if (!video) return replyWithTag(sock, from, msg, "❌ Aucun résultat trouvé.");
 
-            await replyWithTag(sock, remoteJid, msg, `⏳ Téléchargement de *${videoInfo.title}*...`);
+            const infoText = `🎵 *Audio trouvé :* ${video.title}\n👤 *Artiste :* ${video.author.name}\n⏱️ *Durée :* ${video.timestamp}`;
+            await sock.sendMessage(from, { text: infoText }, { quoted: msg });
 
-            // --- Téléchargement audio via ddownr ---
-            const result = await ddownr.download(videoInfo.url, 'mp3');
-            const downloadLink = result.downloadUrl;
+            await replyWithTag(sock, from, msg, "⏳ Préparation du téléchargement...");
 
-            const cleanTitle = videoInfo.title.replace(/[^\w\s]/gi, '').substring(0, 30);
-            tempPath = path.join(tempDir, `${cleanTitle}_${Date.now()}.mp3`);
+            // Use a public reliable API for conversion
+            const dlApi = `https://api.vreden.my.id/api/ytmp3?url=${encodeURIComponent(video.url)}`;
+            const res = await axios.get(dlApi);
 
-            const response = await fetch(downloadLink);
-            const arrayBuffer = await response.arrayBuffer();
-            fs.writeFileSync(tempPath, Buffer.from(arrayBuffer));
+            if (!res.data || !res.data.result || !res.data.result.download) {
+                // Fallback to second API
+                const dlApi2 = `https://api.agatz.xyz/api/ytmp3?url=${encodeURIComponent(video.url)}`;
+                const res2 = await axios.get(dlApi2);
+                if (!res2.data || !res2.data.data || !res2.data.data.download) {
+                    throw new Error("API Down");
+                }
+                var downloadUrl = res2.data.data.download;
+            } else {
+                var downloadUrl = res.data.result.download;
+            }
 
-            // --- Envoi audio ---
-            await sock.sendMessage(remoteJid, {
-                audio: { url: tempPath },
-                mimetype: 'audio/mpeg',
-                fileName: `${cleanTitle}.mp3`,
-                caption
+            const fileName = `audio_${Date.now()}.mp3`;
+            const filePath = path.join(tempDir, fileName);
+
+            const fileRes = await axios.get(downloadUrl, { responseType: 'arraybuffer' });
+            fs.writeFileSync(filePath, Buffer.from(fileRes.data));
+
+            await sock.sendMessage(from, {
+                audio: { url: filePath },
+                mimetype: 'audio/mp4',
+                fileName: video.title + ".mp3",
+                ptt: false
             }, { quoted: msg });
 
-            log(`[PLAY] Audio envoyé : ${videoInfo.title}`);
+            fs.unlinkSync(filePath);
+
         } catch (err) {
-            log(`[PLAY] Erreur : ${err.message}`);
-            await replyWithTag(sock, remoteJid, msg, "❌ Une erreur est survenue lors du téléchargement.");
-        } finally {
-            if (tempPath && fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+            console.error(err);
+            await replyWithTag(sock, from, msg, "❌ Le téléchargement a échoué (Serveur saturé).");
         }
     }
 };

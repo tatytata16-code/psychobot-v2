@@ -47,22 +47,23 @@ module.exports = {
                         fd.append('file', buf, { filename: 'audio.mp3', contentType: 'audio/mpeg' });
                         return fd;
                     },
-                    extract: (res) => res.data.data || res.data.result
+                    extract: (res) => res.data.data?.text || res.data.result
                 }
             ];
 
             let transcript = null;
             for (const provider of providers) {
                 try {
+                    console.log(`[Transcript] Trying provider: ${provider.url}`);
                     const form = provider.makeForm(buffer);
                     const res = await axios.post(provider.url, form, {
                         headers: { ...form.getHeaders() },
-                        timeout: 30000
+                        timeout: 45000
                     });
                     transcript = provider.extract(res);
-                    if (transcript && transcript.trim().length > 0) break;
+                    if (transcript && transcript.trim().length > 1) break;
                 } catch (e) {
-                    console.error(`Provider ${provider.url} failed:`, e.message);
+                    console.warn(`[Transcript] Provider ${provider.url} failed:`, e.message);
                     continue;
                 }
             }

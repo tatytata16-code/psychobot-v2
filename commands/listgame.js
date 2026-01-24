@@ -1,25 +1,29 @@
-// commands/listgame.js
 module.exports = {
     name: 'listgame',
-    description: 'Affiche le menu interactif des jeux disponibles',
+    description: 'Affiche la liste des mini-jeux disponibles.',
     run: async ({ sock, msg, replyWithTag }) => {
-        const from = msg.key.remoteJid;
-        const sections = [
-            {
-                title: "Jeux disponibles",
-                rows: [
-                    { title: "Mot à Compléter", description: "Devinez le mot lettre par lettre", rowId: "!motgame" },
-                    { title: "Action ou Vérité", description: "Choisissez Action ou Vérité", rowId: "!actionverite" },
-                    { title: "Coin", description: "Lance une pièce (commande: !coin)", rowId: "!coin" },
-                    { title: "Dice", description: "Lance un dé (commande: !dice)", rowId: "!dice" }
-                ]
-            }
-        ];
-        await sock.sendMessage(from, {
-            text: "🎮 Choisissez le jeu que vous voulez lancer :",
-            footer: "Bot Games",
-            buttonText: "Voir les jeux",
-            sections
-        });
+        const text = `🎮 *CENTRE DE JEUX PSYCHO-BOT* 🎮
+
+Voici les jeux auxquels vous pouvez jouer :
+
+1️⃣ *Mot à Compléter*
+   👉 Tapez : \`!motgame\`
+
+2️⃣ *Action ou Vérité (AI)*
+   👉 Tapez : \`!actionverite action\` ou \`!actionverite verite\`
+
+3️⃣ *Pile ou Face*
+   👉 Tapez : \`!coin\`
+
+4️⃣ *Deviner le Nombre*
+   👉 Tapez : \`!guess\`
+
+5️⃣ *Devinez le Mot*
+   👉 Tapez : \`!guessword\`
+
+━━━━━━━━━━━━━━
+💡 _Tapez la commande pour lancer une partie !_`;
+
+        await replyWithTag(sock, msg.key.remoteJid, msg, text);
     }
 };

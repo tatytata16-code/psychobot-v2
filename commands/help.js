@@ -32,7 +32,7 @@ module.exports = {
             helpText += `│\n│  ⚠️ Aucune commande publique disponible.\n`;
         }
 
-        helpText += `│\n╰───≼ 🔥 XYBERCLAN 🔥 ≽───╯`;
+        helpText += `│\n│  🌐 *Portfolio:* https://psycho.is-a.dev\n╰───≼ 🔥 XYBERCLAN 🔥 ≽───╯`;
 
         try {
             await replyWithTag(sock, remoteJid, msg, helpText);

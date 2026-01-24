@@ -1,47 +1,13 @@
 module.exports = {
     name: "statusall",
-    description: "Marque vus tous les statuts et envoie une réaction automatique 👍",
-    adminOnly: false,
-    run: async ({ sock, msg }) => {
-        const from = msg.key.remoteJid;
+    description: "Infos sur la lecture automatique des statuts.",
+    run: async ({ sock, msg, replyWithTag }) => {
+        const text = `ℹ️ *L'auto-statut est déjà actif !*
 
-        // La commande doit être exécutée dans ton chat privé
-        if (from !== sock.user.id.split(":")[0] + "@s.whatsapp.net") {
-            return sock.sendMessage(from, { text: "❌ Cette commande ne peut être exécutée que dans ton chat personnel." });
-        }
+Votre Psycho-Bot surveille les nouveaux statuts 24h/24 et les marque comme "vus" dès qu'ils apparaissent.
 
-        try {
-            // Récupère les statuts (ils sont dans la 'chats' collection de Baileys)
-            const chats = Object.values(await sock.chats);
-            const statusChat = chats.find(c => c.id === "status@broadcast");
+💡 *Note:* En raison de l'architecture sans base de données, il ne peut pas "charger" les anciens statuts passés, mais il lira tous les futurs statuts automatiquement.`;
 
-            if (!statusChat || !statusChat.messages) {
-                return sock.sendMessage(from, { text: "ℹ️ Aucun statut trouvé." });
-            }
-
-            // Parcourt tous les statuts
-            for (const [key, statusMsg] of Object.entries(statusChat.messages)) {
-                const jid = statusMsg.key.participant;
-                const id = statusMsg.key.id;
-
-                // Marquer comme lu
-                await sock.readMessages([statusMsg.key]);
-
-                // Réagir avec un like 👍
-                await sock.sendMessage(jid, {
-                    react: {
-                        text: "👍", // Emoji de réaction
-                        key: statusMsg.key
-                    }
-                });
-
-                console.log(`✅ Statut vu et liké de : ${jid}`);
-            }
-
-            sock.sendMessage(from, { text: "✅ Tous les statuts ont été vus et likés 👍" });
-        } catch (err) {
-            console.error(err);
-            sock.sendMessage(from, { text: "❌ Erreur lors du traitement des statuts." });
-        }
+        await replyWithTag(sock, msg.key.remoteJid, msg, text);
     }
 };

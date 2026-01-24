@@ -1,47 +1,40 @@
-const guesses = new Map(); // pour stocker les parties en cours
+const sessions = new Map();
 
 module.exports = {
     name: "guess",
+    description: "Devinez un nombre entre 1 et 10.",
     run: async ({ sock, msg }) => {
         const from = msg.key.remoteJid;
-
-        if (!from) return;
-
-        // Génère le nombre aléatoire
         const random = Math.floor(Math.random() * 10) + 1;
 
-        // Stocke la partie en cours
-        guesses.set(from, random);
+        sessions.set(from, random);
 
-        await sock.sendMessage(from, { text: "🎲 Devine un nombre entre 1 et 10 ! Réponds par ton chiffre." });
+        await sock.sendMessage(from, { text: "🎲 *DEVINE LE NOMBRE* 🎲\n\nJ'ai choisi un nombre entre *1 et 10*.\nRéponds uniquement avec le chiffre !\n\n_(Tu as 15 secondes)_" }, { quoted: msg });
 
-        // Attend 15 secondes pour la réponse
-        setTimeout(async () => {
-            if (guesses.has(from)) {
-                await sock.sendMessage(from, { text: `⏰ Temps écoulé ! La réponse était : ${random}` });
-                guesses.delete(from);
+        // Handling via a simple timeout check for clean deletion
+        setTimeout(() => {
+            if (sessions.has(from)) {
+                sock.sendMessage(from, { text: `⏰ Temps écoulé ! C'était le *${random}*.` });
+                sessions.delete(from);
             }
         }, 15000);
+    },
+    // We will hook this into index.js or handle it globally
+    onMessage: async (sock, msg, text, sessionsMap) => {
+        const from = msg.key.remoteJid;
+        if (!sessions.has(from)) return false;
 
-        // Écoute les messages pour valider la réponse
-        sock.ev.on("messages.upsert", async ({ messages }) => {
-            const m = messages[0];
-            if (!m.message || m.key.remoteJid !== from) return;
+        const guess = parseInt(text.trim());
+        if (isNaN(guess)) return false;
 
-            let body = "";
-            if (m.message.conversation) body = m.message.conversation;
-            else if (m.message.extendedTextMessage) body = m.message.extendedTextMessage.text;
+        const answer = sessions.get(from);
+        if (guess === answer) {
+            await sock.sendMessage(from, { text: `🎉 *BRAVO !* C'était bien le ${answer} !` }, { quoted: msg });
+        } else {
+            await sock.sendMessage(from, { text: `❌ Dommage ! C'était le *${answer}*.` }, { quoted: msg });
+        }
 
-            const answer = parseInt(body);
-            if (!answer || !guesses.has(from)) return;
-
-            if (answer === guesses.get(from)) {
-                await sock.sendMessage(from, { text: "🎉 Bravo ! Tu as deviné !" });
-            } else {
-                await sock.sendMessage(from, { text: `❌ Mauvais ! La réponse était ${guesses.get(from)}` });
-            }
-
-            guesses.delete(from);
-        });
+        sessions.delete(from);
+        return true; // Handled
     }
 };

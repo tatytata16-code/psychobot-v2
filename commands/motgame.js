@@ -1,39 +1,36 @@
-// commands/motgame.js
+const sessions = new Map();
+
 module.exports = {
     name: 'motgame',
-    description: 'Devinez le mot lettre par lettre',
+    description: 'Devinez le mot mélangé.',
     run: async ({ sock, msg, replyWithTag }) => {
-        const words = ["chat", "ordinateur", "javascript", "whatsapp", "bot", "afrique"];
-        let game = {
-            word: words[Math.floor(Math.random() * words.length)],
-            revealed: [],
-            players: [],
-            scores: {},
-            guesses: new Set(),
-            active: true,
-            turnIndex: 0,
-            turnTimer: null
-        };
-        game.revealed = Array(game.word.length).fill("_");
-        const sender = msg.key.participant || msg.key.remoteJid;
+        const from = msg.key.remoteJid;
+        const words = ["WHATSAPP", "PYTHON", "BOT", "TELEPHONE", "ORDINATEUR", "INTERNET", "PROGRAMMATION", "AFRIQUE", "CAMEROUN", "BASKETBALL", "MUSIQUE"];
+        const word = words[Math.floor(Math.random() * words.length)];
+        const scrambled = word.split('').sort(() => 0.5 - Math.random()).join('');
 
-        game.players.push(sender);
-        game.scores[sender] = 0;
+        sessions.set(from, word);
 
-        await replyWithTag(sock, msg.key.remoteJid, msg, `🎮 Partie lancée !\nMot : ${game.revealed.join(" ")}\nInvitez d'autres joueurs avec !invite @numéro`);
+        const text = `🎯 *JEU DU MOT MÉLANGÉ* 🎯\n\nRemettez les lettres dans l'ordre :\n👉 *${scrambled}*\n\n_(Répondez directement avec le mot ! 30s)_`;
+        await replyWithTag(sock, from, msg, text);
 
-        const nextTurn = async () => {
-            game.turnIndex = (game.turnIndex + 1) % game.players.length;
-            const playerJid = game.players[game.turnIndex];
-            await sock.sendMessage(playerJid, { text: `🎯 C'est ton tour ! 20s pour proposer une lettre avec !guess <lettre>\nMot : ${game.revealed.join(" ")}` });
-            if (game.turnTimer) clearTimeout(game.turnTimer);
-            game.turnTimer = setTimeout(async () => {
-                await sock.sendMessage(playerJid, { text: `⏰ Temps écoulé ! Tour suivant.` });
-                nextTurn();
-            }, 20000);
-        };
+        setTimeout(() => {
+            if (sessions.has(from) && sessions.get(from) === word) {
+                sock.sendMessage(from, { text: `⏰ Temps écoulé ! Le mot était : *${word}*` });
+                sessions.delete(from);
+            }
+        }, 30000);
+    },
+    onMessage: async (sock, msg, text) => {
+        const from = msg.key.remoteJid;
+        if (!sessions.has(from)) return false;
 
-        global.motGame = game;
-        nextTurn();
+        const answer = sessions.get(from);
+        if (text.toUpperCase().trim() === answer) {
+            await sock.sendMessage(from, { text: `🎉 *GAGNÉ !* Le mot était bien *${answer}* !` }, { quoted: msg });
+            sessions.delete(from);
+            return true;
+        }
+        return false;
     }
 };

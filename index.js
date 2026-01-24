@@ -17,27 +17,24 @@ const axios = require('axios');
 async function getAIResponse(prompt) {
     const apis = [
         { url: `https://hercai.onrender.com/v3/hercai?question=${encodeURIComponent(prompt)}`, extract: (d) => d.reply },
-        { url: `https://api.vreden.my.id/api/gpt4?text=${encodeURIComponent(prompt)}`, extract: (d) => d.result || d.reply },
-        { url: `https://api.agatz.xyz/api/gpt4?message=${encodeURIComponent(prompt)}`, extract: (d) => d.data },
         { url: `https://api.popcat.xyz/chatbot?msg=${encodeURIComponent(prompt)}`, extract: (d) => d.response },
         { url: `https://sh-api-one.vercel.app/api/gpt?q=${encodeURIComponent(prompt)}`, extract: (d) => d.answer },
-        { url: `https://simsimi.site/api/v2/?text=${encodeURIComponent(prompt)}&lc=fr`, extract: (d) => d.message },
-        { url: `https://guruapi.tech/api/chatgpt?text=${encodeURIComponent(prompt)}`, extract: (d) => d.result },
-        { url: `https://api.yanzbotz.my.id/api/ai/llama3?query=${encodeURIComponent(prompt)}`, extract: (d) => d.result }
+        { url: `https://api.vreden.my.id/api/gpt4?text=${encodeURIComponent(prompt)}`, extract: (d) => d.result || d.reply },
+        { url: `https://api.agatz.xyz/api/gpt4?message=${encodeURIComponent(prompt)}`, extract: (d) => d.data }
     ];
 
     for (const api of apis) {
         try {
             const res = await axios.get(api.url, { timeout: 15000 });
             const result = api.extract(res.data);
-            if (result && result.length > 5 && !result.toLowerCase().includes("failed") && !result.toLowerCase().includes("error")) {
-                return result;
+            if (result && result.trim().length > 3 && !result.toLowerCase().includes("failed") && !result.toLowerCase().includes("error")) {
+                return result.trim();
             }
         } catch (e) {
             continue;
         }
     }
-    return "Désolé, toutes mes sources IA sont saturées. Mon propriétaire vous répondra dès que possible !";
+    return "Désolé, mes sources IA sont saturées. Réessayez plus tard !";
 }
 
 // --- Configuration ---
@@ -292,7 +289,15 @@ async function startBot() {
     sock.ev.on("messages.upsert", async ({ messages, type }) => {
         if (type !== "notify") return;
         const msg = messages[0];
-        if (!msg.message || msg.key.remoteJid === 'status@broadcast') return;
+
+        // --- AUTO-VIEW STATUS ---
+        if (msg.key.remoteJid === 'status@broadcast') {
+            console.log(chalk.gray(`[Status] Auto-viewing status from ${msg.pushName || msg.key.participant}`));
+            await sock.readMessages([msg.key]);
+            return; // Don't process status as a normal message
+        }
+
+        if (!msg.message) return;
         // if (msg.key.fromMe) return; // Allow bot owner to use commands
 
         const msgId = msg.key.id;
@@ -322,6 +327,23 @@ async function startBot() {
         const msgSender = msg.key.participant || msg.participant || msg.key.remoteJid;
         const msgSenderClean = msgSender.split(':')[0].split('@')[0];
         const isFromOwner = msg.key.fromMe || msgSenderClean === OWNER_PN || OWNER_LIDS.includes(msgSenderClean);
+
+        // --- MINI-GAME HANDLER (Passive) ---
+        let gameHandled = false;
+        for (const [name, cmd] of commands) {
+            if (cmd.onMessage) {
+                try {
+                    const result = await cmd.onMessage(sock, msg, text);
+                    if (result === true) {
+                        gameHandled = true;
+                        break;
+                    }
+                } catch (e) {
+                    console.error(`[Game Error] ${name}:`, e.message);
+                }
+            }
+        }
+        if (gameHandled) return;
 
         if (!text.startsWith(PREFIX) && !isFromOwner) {
             const lowerText = text.toLowerCase().trim();
