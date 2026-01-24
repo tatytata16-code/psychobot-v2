@@ -217,7 +217,14 @@ async function startBot() {
 
         if (connection === "close") {
             const reason = lastDisconnect?.error?.output?.statusCode;
+            const errorMsg = lastDisconnect?.error?.message || "";
+
             console.log(chalk.red(`❌ Connexion fermée: ${reason}`));
+            if (errorMsg.includes("PreKey") || errorMsg.includes("Bad MAC")) {
+                console.log(chalk.yellow.bold("🚨 Erreur de session critique détectée !"));
+                console.log(chalk.yellow("💡 Solution: Tapez !logout sur WhatsApp ou supprimez le dossier 'session' et relancez."));
+            }
+
             broadcast({ type: 'status', message: `Connection closed: ${reason}` });
             isStarting = false;
 
