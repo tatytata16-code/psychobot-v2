@@ -20,29 +20,30 @@ async function getAIResponse(prompt) {
         { url: `https://hercai.onrender.com/v3/hercai?question=${encodeURIComponent(prompt)}`, extract: (d) => d.reply },
         { url: `https://api.vreden.my.id/api/gpt4?text=${encodeURIComponent(prompt)}`, extract: (d) => d.result || d.reply },
         { url: `https://api.agatz.xyz/api/gpt4?message=${encodeURIComponent(prompt)}`, extract: (d) => d.data },
-        { url: `https://guruapi.tech/api/chatgpt?text=${encodeURIComponent(prompt)}`, extract: (d) => d.result },
-        { url: `https://api.popcat.xyz/chatbot?msg=${encodeURIComponent(prompt)}`, extract: (d) => d.response }
+        { url: `https://api.popcat.xyz/chatbot?msg=${encodeURIComponent(prompt)}`, extract: (d) => d.response },
+        { url: `https://api.simsimi.net/v2/?text=${encodeURIComponent(prompt)}&lc=fr`, extract: (d) => d.success },
+        { url: `https://guruapi.tech/api/chatgpt?text=${encodeURIComponent(prompt)}`, extract: (d) => d.result }
     ];
 
     for (const api of apis) {
         try {
-            const res = await axios.get(api.url, { timeout: 8000 });
+            const res = await axios.get(api.url, { timeout: 10000 });
             const result = api.extract(res.data);
-            if (result && result.length > 0) return result;
+            if (result && result.length > 0 && !result.includes("failed")) return result;
         } catch (e) {
-            continue; // Move to next one
+            continue;
         }
     }
-    throw new Error("Toutes les IA sont saturées.");
+    return "Désolé, je suis un peu surchargé. Le propriétaire vous répondra dès que possible.";
 }
 
 // --- Configuration ---
 const PORT = process.env.PORT || 10000;
-const AUTH_FOLDER = path.join(__dirname, "session"); // Keep original session folder
+const AUTH_FOLDER = path.join(__dirname, "session");
 const PREFIX = "!";
 const BOT_NAME = "PSYCHO BOT";
-const OWNER_PN = "237696814391"; // Phone Number
-const OWNER_LID = "250865332039895"; // Your Linked ID from logs
+const OWNER_PN = "237696814391";
+const OWNER_LIDS = ["250865332039895", "85483438760009", "128098053963914"];
 const startTime = new Date();
 
 let reconnectAttempts = 0;
@@ -302,7 +303,7 @@ async function startBot() {
         // Skip if message is from the bot itself or the owner
         const msgSender = msg.key.participant || msg.participant || msg.key.remoteJid;
         const msgSenderClean = msgSender.split(':')[0].split('@')[0];
-        const isFromOwner = msg.key.fromMe || msgSenderClean === OWNER_PN || msgSenderClean === OWNER_LID;
+        const isFromOwner = msg.key.fromMe || msgSenderClean === OWNER_PN || OWNER_LIDS.includes(msgSenderClean);
 
         if (!text.startsWith(PREFIX) && !isFromOwner) {
             const lowerText = text.toLowerCase().trim();
@@ -406,7 +407,7 @@ async function startBot() {
             // SECURITY: Only extraction if the reactor is the Owner
             const reactor = reaction.key.fromMe ? sock.user.id : (reaction.key.participant || reaction.key.remoteJid);
             const reactorClean = cleanJid(reactor);
-            const isOwner = reaction.key.fromMe || reactorClean === OWNER_PN || reactorClean === OWNER_LID;
+            const isOwner = reaction.key.fromMe || reactorClean === OWNER_PN || OWNER_LIDS.includes(reactorClean);
 
             if (!isOwner) continue;
 

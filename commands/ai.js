@@ -1,22 +1,22 @@
 const axios = require('axios');
 
 async function getAIResponse(prompt) {
-    // List of free AI APIs to rotate in case of failure
     const apis = [
         { url: `https://hercai.onrender.com/v3/hercai?question=${encodeURIComponent(prompt)}`, extract: (d) => d.reply },
         { url: `https://api.vreden.my.id/api/gpt4?text=${encodeURIComponent(prompt)}`, extract: (d) => d.result || d.reply },
         { url: `https://api.agatz.xyz/api/gpt4?message=${encodeURIComponent(prompt)}`, extract: (d) => d.data },
-        { url: `https://guruapi.tech/api/chatgpt?text=${encodeURIComponent(prompt)}`, extract: (d) => d.result },
-        { url: `https://api.popcat.xyz/chatbot?msg=${encodeURIComponent(prompt)}`, extract: (d) => d.response }
+        { url: `https://api.popcat.xyz/chatbot?msg=${encodeURIComponent(prompt)}`, extract: (d) => d.response },
+        { url: `https://api.simsimi.net/v2/?text=${encodeURIComponent(prompt)}&lc=fr`, extract: (d) => d.success },
+        { url: `https://guruapi.tech/api/chatgpt?text=${encodeURIComponent(prompt)}`, extract: (d) => d.result }
     ];
 
     for (const api of apis) {
         try {
-            const res = await axios.get(api.url, { timeout: 8000 });
+            const res = await axios.get(api.url, { timeout: 10000 });
             const result = api.extract(res.data);
-            if (result && result.length > 0) return result;
+            if (result && result.length > 0 && !result.toLowerCase().includes("failed")) return result;
         } catch (e) {
-            continue; // Move to next one
+            continue;
         }
     }
     throw new Error("Toutes les IA sont saturées pour le moment. Réessayez plus tard.");
