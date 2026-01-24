@@ -143,15 +143,22 @@ async function startBot() {
     // Ensure session folder exists
     if (!fs.existsSync(AUTH_FOLDER)) fs.mkdirSync(AUTH_FOLDER, { recursive: true });
 
+    console.log(chalk.gray("🔍 Chargement des informations de session..."));
     const { state, saveCreds } = await useMultiFileAuthState(AUTH_FOLDER);
     const logger = pino({ level: 'info' });
 
-    // Fetch version with fallback to avoid hanging
+    console.log(chalk.gray("🌐 Récupération de la version WhatsApp Web..."));
+    // Fetch version with a strict 10s timeout to avoid hanging indefinitely
     let version;
     try {
-        const fetchResult = await fetchLatestBaileysVersion().catch(() => null);
-        version = fetchResult ? fetchResult.version : [2, 3000, 1015901307];
+        const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 10000));
+        const fetchResult = await Promise.race([
+            fetchLatestBaileysVersion(),
+            timeoutPromise
+        ]);
+        version = fetchResult.version;
     } catch (e) {
+        console.log(chalk.yellow("⚠️ Timeout version, utilisation du fallback."));
         version = [2, 3000, 1015901307];
     }
 
