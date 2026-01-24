@@ -11,34 +11,41 @@ module.exports = {
         }
 
         const groupMetadata = await sock.groupMetadata(from);
-        const sender = msg.key.participant || msg.participant || msg.key.remoteJid;
-        const botNumber = sock.user.id.split(":")[0] + "@s.whatsapp.net";
 
-        const senderIsAdmin = groupMetadata.participants.some(
-            p => p.id === sender && (p.admin === "admin" || p.admin === "superadmin")
-        );
+        // Helper to clean JIDs (remove :88 device suffix)
+        const cleanJid = (jid) => jid ? jid.split(':')[0].split('@')[0] : "";
+
+        const sender = msg.key.participant || msg.participant || msg.key.remoteJid;
+        const senderClean = cleanJid(sender);
+        const botNumberClean = cleanJid(sock.user.id);
+        const ownerNumberClean = "237696814391"; // Your cleaned number
+
+        const senderIsAdmin = groupMetadata.participants.some(p => {
+            const pClean = cleanJid(p.id);
+            return pClean === senderClean && (p.admin === "admin" || p.admin === "superadmin");
+        });
+
+        const isOwner = senderClean === ownerNumberClean;
 
         console.log("========== [DEBUG KICK] ==========");
-        console.log("Sender        :", sender);
-        console.log("BotNumber     :", botNumber);
+        console.log("Sender Clean  :", senderClean);
+        console.log("Is Owner      :", isOwner);
         console.log("SenderIsAdmin :", senderIsAdmin);
-        console.log("Admins        :", groupMetadata.participants.filter(p => p.admin));
         console.log("==================================");
 
-        // Autorisé si : sender est ton numéro perso OU sender est admin du groupe
-        if (!(sender === MY_NUMBER || senderIsAdmin)) {
+        // Allow if owner OR group admin
+        if (!isOwner && !senderIsAdmin) {
             return sock.sendMessage(from, { text: "❌ Tu dois être admin pour utiliser cette commande." });
         }
 
         // Vérifie si le bot est admin dans le groupe
-        const botIsAdmin = groupMetadata.participants.some(
-            p => p.id === botNumber && (p.admin === "admin" || p.admin === "superadmin")
-        );
+        const botIsAdmin = groupMetadata.participants.some(p => {
+            const pClean = cleanJid(p.id);
+            return pClean === botNumberClean && (p.admin === "admin" || p.admin === "superadmin");
+        });
 
         if (!botIsAdmin) {
-            return sock.sendMessage(from, {
-                text: "❌ Je dois être admin pour exclure des membres."
-            });
+            return sock.sendMessage(from, { text: "❌ Je dois être admin pour exclure des membres." });
         }
 
         // Vérifie si l’utilisateur a mentionné quelqu’un
@@ -46,18 +53,21 @@ module.exports = {
         const numbers = args.map(num => num.replace(/[^0-9]/g, "") + "@s.whatsapp.net");
 
         // Liste des JIDs à exclure (hors bot et sender)
-        const toRemove = [...mentions, ...numbers].filter(jid => jid && jid !== botNumber && jid !== sender);
+        const toRemove = [...mentions, ...numbers].filter(jid => {
+            const jClean = cleanJid(jid);
+            return jClean && jClean !== botNumberClean && jClean !== senderClean;
+        });
 
         if (!toRemove.length) {
             return sock.sendMessage(from, { text: "❌ Mentionne ou fournis un numéro valide à exclure." });
         }
 
         // Empêche d’exclure les admins
-        const admins = groupMetadata.participants
+        const adminJids = groupMetadata.participants
             .filter(p => p.admin)
-            .map(p => p.id);
+            .map(p => cleanJid(p.id));
 
-        const finalList = toRemove.filter(jid => !admins.includes(jid));
+        const finalList = toRemove.filter(jid => !adminJids.includes(cleanJid(jid)));
 
         if (!finalList.length) {
             return sock.sendMessage(from, { text: "❌ Impossible d’exclure des admins." });
