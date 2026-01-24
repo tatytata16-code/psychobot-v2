@@ -201,10 +201,10 @@ async function startBot() {
         },
         logger,
         browser: ["Ubuntu", "Chrome", "20.0.04"],
-        printQRInTerminal: true,
+        printQRInTerminal: false, // Avoid deprecation warning
         markOnlineOnConnect: true,
         generateHighQualityLinkPreview: true,
-        connectTimeoutMs: 120000, // Increased timeout
+        connectTimeoutMs: 60000,
         defaultQueryTimeoutMs: 0,
         syncFullHistory: false,
         shouldIgnoreJid: (jid) => jid?.includes('@newsletter') || jid === 'status@broadcast'
@@ -212,22 +212,27 @@ async function startBot() {
 
     sock.ev.on("creds.update", saveCreds);
 
+    let criticalErrorCount = 0;
+
     sock.ev.on("connection.update", async (update) => {
         const { connection, lastDisconnect, qr } = update;
-        if (connection) console.log(chalk.blue(`📡 Status: ${connection}`));
+
+        if (connection) {
+            console.log(chalk.blue(`📡 Status: ${connection}`));
+        }
 
         if (qr) {
-            // Safety: Don't show QR if we are already connected (prevents ghosting)
-            if (connection === 'open' || lastConnectedAt > 0) {
-                console.log(chalk.gray(`[QR] Ignored (Connected).`));
+            // Safety: Only show QR if we are definitely NOT connected
+            if (connection === 'open') {
+                console.log(chalk.gray(`[QR] Blocked: Connection is already open.`));
                 return;
             }
             latestQR = qr;
-            console.log(chalk.yellow(`[QR] Nouveau code disponible.`));
+            console.log(chalk.yellow(`[QR] New code generated.`));
             try {
                 const url = await QRCode.toDataURL(qr);
                 broadcast({ type: 'qr', qr: url });
-                broadcast({ type: 'status', message: 'Scan the QR Code' });
+                broadcast({ type: 'status', message: 'Please scan the new QR Code' });
             } catch (e) {
                 console.error('QR Encode Error', e);
             }
@@ -236,48 +241,51 @@ async function startBot() {
         if (connection === "close") {
             const reason = lastDisconnect?.error?.output?.statusCode;
             const errorMsg = lastDisconnect?.error?.message || "";
+            const isCritical = errorMsg.includes("PreKey") || errorMsg.includes("Bad MAC") || errorMsg.includes("Session error");
 
-            console.log(chalk.red(`❌ Connexion fermée: ${reason}`));
-            if (errorMsg.includes("PreKey") || errorMsg.includes("Bad MAC")) {
-                console.log(chalk.yellow.bold("🚨 Erreur de session critique détectée !"));
-                console.log(chalk.yellow("💡 Solution: Tapez !logout sur WhatsApp ou supprimez le dossier 'session' et relancez."));
+            console.log(chalk.red(`❌ Connection Closed: ${reason || 'Unknown'}`));
+
+            if (isCritical) {
+                criticalErrorCount++;
+                console.log(chalk.yellow(`🚨 Critical Session Error (${criticalErrorCount}/3): ${errorMsg}`));
+
+                if (criticalErrorCount >= 3) {
+                    console.log(chalk.red.bold("� TOTAL SESSION FAILURE. Purging session folder for a clean start..."));
+                    fs.rmSync(AUTH_FOLDER, { recursive: true, force: true });
+                    process.exit(1); // Render will restart the bot fresh
+                }
             }
 
-            broadcast({ type: 'status', message: `Connection closed: ${reason}` });
+            broadcast({ type: 'status', message: `Disconnected: ${reason || 'Error'}` });
             isStarting = false;
 
             if (reason === DisconnectReason.loggedOut) {
-                console.log(chalk.red("🛑 Déconnecté (Logged Out). Arrêt définitif."));
-                fs.rmSync(AUTH_FOLDER, { recursive: true, force: true }); // Clear session to allow re-pairing
-                process.exit(0); // Render will restart
+                console.log(chalk.red("🛑 Logged Out. Clearing session."));
+                fs.rmSync(AUTH_FOLDER, { recursive: true, force: true });
+                process.exit(0);
             } else if (reason === DisconnectReason.connectionReplaced || reason === 440 || reason === 405) {
-                console.log(chalk.red("⚠️ CONFLIT/405. Redémarrage propre..."));
-                sock.end(); // Ensure socket is closed
+                console.log(chalk.red("⚠️ Session Conflict. Restarting..."));
+                sock.end();
                 process.exit(1);
             } else {
                 reconnectAttempts++;
-                lastConnectedAt = 0; // Reset session status so QR can show if needed
-                console.log(chalk.yellow(`🔄 Reconnexion attempt #${reconnectAttempts}...`));
-                broadcast({ type: 'status', message: `Retrying connection (${reconnectAttempts})...` });
+                lastConnectedAt = 0;
+                console.log(chalk.yellow(`🔄 Reconnecting (Attempt ${reconnectAttempts})...`));
                 setTimeout(() => startBot(), 5000);
             }
         } else if (connection === "open") {
             latestQR = null;
             reconnectAttempts = 0;
+            criticalErrorCount = 0; // Reset error counter on success
             isStarting = false;
             lastConnectedAt = Date.now();
-            console.log(chalk.green.bold("\n✅ PSYCHOBOT OPÉRATIONNEL !"));
+            console.log(chalk.green.bold("\n✅ PSYCHOBOT ONLINE AND CONNECTED !"));
 
             const user = sock.user.id.split(':')[0];
             broadcast({ type: 'connected', user });
 
-            // Send Connection Message to Owner (Self)
-            const jid = sock.user.id;
             const msgText = `*✅ 𝗦𝗲𝘀𝘀𝗶𝗼𝗻 𝗖𝗼𝗻𝗻𝗲𝗰𝘁𝗲𝗱!* \n\n🤖 *Bot:* ${BOT_NAME}\n📱 *User:* ${user}\n🔋 *Mode:* Core V2\n⏰ *Time:* ${new Date().toLocaleTimeString()}`;
-
-            sock.sendMessage(jid, {
-                text: msgText
-            }).catch(e => console.error("Could not send login msg:", e));
+            await sock.sendMessage(sock.user.id, { text: msgText });
         }
     });
 
