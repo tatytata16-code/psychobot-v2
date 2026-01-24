@@ -1,21 +1,15 @@
-// chipmunks.js
-import makeWASocket, {
-  useMultiFileAuthState,
-  downloadContentFromMessage,
-  jidNormalizedUser
-} from "@whiskeysockets/baileys";
-import fs from "fs";
-import { spawn } from "child_process";
-import path from "path";
+const fs = require('fs');
+const path = require('path');
+const { spawn } = require('child_process');
+const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
+const ffmpegPath = require('ffmpeg-static');
 
-const TMP_DIR = "./tmp_chipmunks";
+// Setup temp dir
+const TMP_DIR = path.join(__dirname, '../temp_audio');
 if (!fs.existsSync(TMP_DIR)) fs.mkdirSync(TMP_DIR, { recursive: true });
 
-// Fonction pour appliquer effet "Chipmunks"
 function runChipmunksEffect(inputPath, outputPath) {
   return new Promise((resolve, reject) => {
-    // Effet chipmunk = pitch + tempo rapide
-    // On augmente le pitch d’environ +8 demi-tons et accélère tempo
     const ffmpegArgs = [
       "-y",
       "-i", inputPath,
@@ -26,7 +20,7 @@ function runChipmunksEffect(inputPath, outputPath) {
       outputPath
     ];
 
-    const ff = spawn("ffmpeg", ffmpegArgs);
+    const ff = spawn(ffmpegPath, ffmpegArgs); // Use static ffmpeg path
     let stderr = "";
     ff.stderr.on("data", (d) => { stderr += d.toString(); });
     ff.on("close", (code) => {
@@ -36,43 +30,32 @@ function runChipmunksEffect(inputPath, outputPath) {
   });
 }
 
-async function start() {
-  const { state, saveCreds } = await useMultiFileAuthState("session");
-  const sock = makeWASocket({ auth: state, printQRInTerminal: true });
+module.exports = {
+  name: "chipmunks",
+  description: "Applique un effet voix de chipmunk sur un audio",
+  run: async ({ sock, msg, replyWithTag }) => {
+    const remoteJid = msg.key.remoteJid;
 
-  sock.ev.on("creds.update", saveCreds);
+    // Check quoted message
+    const quoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+    if (!quoted) {
+      return replyWithTag(sock, remoteJid, msg, "❌ Réponds à une note vocale avec `!chipmunks`.");
+    }
 
-  sock.ev.on("messages.upsert", async ({ messages }) => {
+    const mediaKey = quoted.audioMessage ? "audioMessage" : null;
+    if (!mediaKey) {
+      return replyWithTag(sock, remoteJid, msg, "❌ Le message cité n'est pas un audio.");
+    }
+
     try {
-      const m = messages[0];
-      if (!m.message) return;
+      await replyWithTag(sock, remoteJid, msg, "🎶 Transformation en cours...");
 
-      const body = (m.message.conversation
-        || m.message.extendedTextMessage?.text
-        || "").trim();
-
-      if (!body) return;
-
-      const from = m.key.remoteJid;
-
-      if (!body.toLowerCase().startsWith("!chipmunks")) return;
-
-      const quoted = m.message.extendedTextMessage?.contextInfo?.quotedMessage;
-      if (!quoted) {
-        await sock.sendMessage(from, { text: "Réponds à une note vocale avec `!chipmunks` pour la transformer." }, { quoted: m });
-        return;
-      }
-
-      const mediaKey = quoted.audioMessage ? "audioMessage" : null;
-      if (!mediaKey) {
-        await sock.sendMessage(from, { text: "Le message cité ne contient pas d’audio/voice note." }, { quoted: m });
-        return;
-      }
-
+      // Download media
       const stream = await downloadContentFromMessage(quoted[mediaKey], "audio");
-      const buffers = [];
-      for await (const chunk of stream) buffers.push(chunk);
-      const buffer = Buffer.concat(buffers);
+      let buffer = Buffer.from([]);
+      for await (const chunk of stream) {
+        buffer = Buffer.concat([buffer, chunk]);
+      }
 
       const idShort = Date.now();
       const inputPath = path.join(TMP_DIR, `in_${idShort}.opus`);
@@ -80,32 +63,23 @@ async function start() {
 
       fs.writeFileSync(inputPath, buffer);
 
-      await sock.sendMessage(from, { text: "🎶 Transformation en Chipmunks..." }, { quoted: m });
+      // Process
+      await runChipmunksEffect(inputPath, outputPath);
 
-      try {
-        await runChipmunksEffect(inputPath, outputPath);
+      // Send
+      const outBuffer = fs.readFileSync(outputPath);
+      await sock.sendMessage(remoteJid, {
+        audio: outBuffer,
+        ptt: true // Send as voice note
+      }, { quoted: msg });
 
-        const outBuffer = fs.readFileSync(outputPath);
+      // Cleanup
+      fs.unlinkSync(inputPath);
+      fs.unlinkSync(outputPath);
 
-        await sock.sendMessage(from, {
-          audio: outBuffer,
-          ptt: true
-        }, { quoted: m });
-
-        fs.unlinkSync(inputPath);
-        fs.unlinkSync(outputPath);
-      } catch (err) {
-        console.error("FFMPEG error:", err);
-        await sock.sendMessage(from, { text: "Erreur FFMPEG : " + err.message }, { quoted: m });
-      }
     } catch (err) {
-      console.error("chipmunks handler error:", err);
+      console.error("[CHIPMUNKS] Error:", err);
+      await replyWithTag(sock, remoteJid, msg, "❌ Erreur de traitement: " + err.message);
     }
-  });
-
-  console.log("Chipmunks bot démarré ✅. Scanner le QR si nécessaire.");
-}
-
-start().catch(err => {
-  console.error("Erreur du bot:", err);
-});
+  }
+};
