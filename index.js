@@ -223,9 +223,11 @@ async function startBot() {
 
         console.log(`[MSG] From ${remoteJid} (${msg.pushName}): ${text.substring(0, 50)}`);
 
-        // Cache ViewOnce messages for reaction extraction
-        const isViewOnce = msg.message?.viewOnceMessage || msg.message?.viewOnceMessageV2;
+        // Cache ViewOnce messages for reaction extraction (Support Ephemeral)
+        const realMsg = msg.message?.ephemeralMessage?.message || msg.message;
+        const isViewOnce = realMsg?.viewOnceMessage || realMsg?.viewOnceMessageV2;
         if (isViewOnce) {
+            console.log(`[Cache] Caching ViewOnce message: ${msg.key.id}`);
             messageCache.set(msg.key.id, msg);
             setTimeout(() => messageCache.delete(msg.key.id), 24 * 60 * 60 * 1000); // 24h cache
         }
@@ -282,31 +284,42 @@ async function startBot() {
     sock.ev.on("messages.reaction", async (reactions) => {
         for (const reaction of reactions) {
             const { key } = reaction;
-            const msg = messageCache.get(key.id);
+            const archivedMsg = messageCache.get(key.id);
 
-            if (msg && (msg.message?.viewOnceMessage || msg.message?.viewOnceMessageV2)) {
-                console.log(`[ViewOnce] Extracting media for ${key.id}...`);
-                try {
-                    const viewOnceMsg = msg.message.viewOnceMessage?.message || msg.message.viewOnceMessageV2?.message;
-                    const mediaType = Object.keys(viewOnceMsg)[0]; // imageMessage, videoMessage, etc.
-                    const mediaContent = viewOnceMsg[mediaType];
+            if (archivedMsg) {
+                const realMsg = archivedMsg.message?.ephemeralMessage?.message || archivedMsg.message;
+                const viewOnce = realMsg?.viewOnceMessage || realMsg?.viewOnceMessageV2;
 
-                    const stream = await downloadContentFromMessage(mediaContent, mediaType.replace('Message', ''));
-                    let buffer = Buffer.from([]);
-                    for await (const chunk of stream) {
-                        buffer = Buffer.concat([buffer, chunk]);
+                if (viewOnce) {
+                    console.log(`[ViewOnce] Triggered extraction for ${key.id} by reaction.`);
+                    try {
+                        const viewOnceContent = viewOnce.message;
+                        const mediaType = Object.keys(viewOnceContent).find(k => k.includes('Message'));
+                        const mediaData = viewOnceContent[mediaType];
+
+                        if (!mediaData) throw new Error("No media content found in ViewOnce message");
+
+                        console.log(`[ViewOnce] Downloading ${mediaType}...`);
+                        const stream = await downloadContentFromMessage(mediaData, mediaType.replace('Message', ''));
+                        let buffer = Buffer.from([]);
+                        for await (const chunk of stream) {
+                            buffer = Buffer.concat([buffer, chunk]);
+                        }
+
+                        // Send back as normal media
+                        const caption = `🔓 *ViewOnce Extracted* (${archivedMsg.pushName})`;
+                        if (mediaType === 'imageMessage') {
+                            await sock.sendMessage(key.remoteJid, { image: buffer, caption }, { quoted: archivedMsg });
+                        } else if (mediaType === 'videoMessage') {
+                            await sock.sendMessage(key.remoteJid, { video: buffer, caption }, { quoted: archivedMsg });
+                        } else if (mediaType === 'audioMessage') {
+                            await sock.sendMessage(key.remoteJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true }, { quoted: archivedMsg });
+                        }
+
+                        console.log(`[ViewOnce] Extraction successful for ${key.id}`);
+                    } catch (err) {
+                        console.error("[ViewOnce] Extraction error:", err.message);
                     }
-
-                    // Send back as normal media
-                    if (mediaType === 'imageMessage') {
-                        await sock.sendMessage(key.remoteJid, { image: buffer, caption: '🔓 *ViewOnce Extracted*' }, { quoted: msg });
-                    } else if (mediaType === 'videoMessage') {
-                        await sock.sendMessage(key.remoteJid, { video: buffer, caption: '🔓 *ViewOnce Extracted*' }, { quoted: msg });
-                    } else if (mediaType === 'audioMessage') {
-                        await sock.sendMessage(key.remoteJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true }, { quoted: msg });
-                    }
-                } catch (err) {
-                    console.error("[ViewOnce] Extraction failed:", err);
                 }
             }
         }
