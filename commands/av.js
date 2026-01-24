@@ -31,24 +31,36 @@ module.exports = {
         const isAction = type === 'action';
         await replyWithTag(sock, from, msg, `🪄 L'IA concocte un truc ${isAction ? 'bien chaud' : 'très indiscret'}...`);
 
+        // Randomize the context to avoid repetitions
+        const themes = ["secret inavouable", "ex-partenaires", "fantasmes", "situations gênantes", "corps et physique", "vie nocturne", "mensonges", "première fois"];
+        const randomTheme = themes[Math.floor(Math.random() * themes.length)];
+
         const prompt = isAction
-            ? "Donne moi un défi 'Action' très osé, embarrassant et pour adultes (18+) à faire. Sois trash, explicite et court (une phrase). Sans tabou."
-            : "Pose moi une question 'Vérité' très indiscrète, sexuelle ou embarrassante pour adultes (18+). Sois trash, explicite et direct (une phrase). Sans tabou.";
+            ? `Donne moi un défi 'Action' unique, très osé, embarrassant et pour adultes (18+) sur le thème : ${randomTheme}. Sois trash, explicite et court (une phrase). Change radicalement de sujet.`
+            : `Pose moi une question 'Vérité' unique, très indiscrète, sexuelle ou embarrassante pour adultes (18+) sur le thème : ${randomTheme}. Sois trash, explicite et direct (une phrase). Change radicalement de sujet.`;
 
         try {
             let challenge = await getAIResponse(prompt);
 
             if (!challenge) {
-                // Fallbacks if AI is down (Adult style)
+                // Expanded Fallbacks
                 const actions = [
                     "Sucer son propre pouce en imitant un bébé pendant 1 minute.",
                     "Faire une simulation d'orgasme en note vocale.",
-                    "Envoyer un message à ton ex pour lui dire 'Tu me manques'."
+                    "Envoyer un message à ton ex pour lui dire 'Tu me manques'.",
+                    "Raconte ton fantasme le plus sale au groupe.",
+                    "Envoie une photo de tes sous-vêtements (ou décris-les en détail).",
+                    "Appelle un contact au hasard et gémis au téléphone.",
+                    "Mets une photo de profil sexy pendant 1 heure."
                 ];
                 const truths = [
                     "Quelle est ta position préférée au lit ?",
                     "Quel est ton fantasme le plus inavouable ?",
-                    "As-tu déjà fait ça dans un lieu public ?"
+                    "As-tu déjà fait ça dans un lieu public ?",
+                    "Avec qui dans ce groupe aimerais-tu passer une nuit ?",
+                    "Quelle est la chose la plus dégoûtante que tu aies faite au lit ?",
+                    "As-tu déjà été surpris en plein acte ?",
+                    "Quel est le plus grand nombre de partenaires que tu as eu ?"
                 ];
                 challenge = isAction ? actions[Math.floor(Math.random() * actions.length)] : truths[Math.floor(Math.random() * truths.length)];
             }
