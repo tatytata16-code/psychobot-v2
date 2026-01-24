@@ -335,7 +335,7 @@ async function startBot() {
         const contextInfo = mKeys.length > 0 ? (msg.message[mKeys[0]]?.contextInfo || msg.message.extendedTextMessage?.contextInfo) : null;
         const quotedMsg = contextInfo?.quotedMessage;
 
-        if (quotedMsg && isFromOwner) {
+        if (quotedMsg && isFromOwner && !text.toLowerCase().startsWith(PREFIX + "extract")) {
             let qContent = quotedMsg;
             if (qContent.ephemeralMessage) qContent = qContent.ephemeralMessage.message;
             const viewOnce = qContent?.viewOnceMessage || qContent?.viewOnceMessageV2 || qContent?.viewOnceMessageV2Extension;
