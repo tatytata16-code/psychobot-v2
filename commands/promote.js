@@ -3,12 +3,23 @@ module.exports = {
     description: "Promote un membre en admin",
     run: async ({ sock, msg, args }) => {
         if (!msg.key.remoteJid.endsWith("@g.us")) return;
-        const sender = msg.key.participant;
-        const groupMetadata = await sock.groupMetadata(msg.key.remoteJid);
-        const isAdmin = groupMetadata.participants.find(p => p.id === sender)?.admin;
+        const from = msg.key.remoteJid;
+        const groupMetadata = await sock.groupMetadata(from);
 
-        if (!isAdmin) {
-            await sock.sendMessage(msg.key.remoteJid, { text: "❌ Vous devez être admin pour utiliser cette commande." });
+        const cleanJid = (jid) => jid ? jid.split(':')[0].split('@')[0] : "";
+        const sender = msg.key.participant || msg.participant || msg.key.remoteJid;
+        const senderClean = cleanJid(sender);
+        const ownerNumberClean = "237696814391";
+
+        const senderIsAdmin = groupMetadata.participants.some(p => {
+            const pClean = cleanJid(p.id);
+            return pClean === senderClean && (p.admin === "admin" || p.admin === "superadmin");
+        });
+
+        const isOwner = senderClean === ownerNumberClean;
+
+        if (!isOwner && !senderIsAdmin) {
+            await sock.sendMessage(from, { text: "❌ Vous devez être admin pour utiliser cette commande." });
             return;
         }
 

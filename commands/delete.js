@@ -5,6 +5,27 @@ module.exports = {
     run: async ({ sock, msg }) => {
         const from = msg.key.remoteJid;
 
+        const groupMetadata = from.endsWith("@g.us") ? await sock.groupMetadata(from) : null;
+
+        const cleanJid = (jid) => jid ? jid.split(':')[0].split('@')[0] : "";
+        const sender = msg.key.participant || msg.participant || msg.key.remoteJid;
+        const senderClean = cleanJid(sender);
+        const ownerNumberClean = "237696814391";
+
+        let isAdmin = false;
+        if (groupMetadata) {
+            isAdmin = groupMetadata.participants.some(p => {
+                const pClean = cleanJid(p.id);
+                return pClean === senderClean && (p.admin === "admin" || p.admin === "superadmin");
+            });
+        }
+
+        const isOwner = senderClean === ownerNumberClean;
+
+        if (!isOwner && !isAdmin && from.endsWith("@g.us")) {
+            return sock.sendMessage(from, { text: "❌ Tu dois être admin pour utiliser cette commande." });
+        }
+
         // Vérifie si c'est une réponse à un message
         const quoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
         const stanzaId = msg.message?.extendedTextMessage?.contextInfo?.stanzaId;

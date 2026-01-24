@@ -12,6 +12,23 @@ module.exports = {
 
         try {
             const groupMetadata = await sock.groupMetadata(from);
+
+            const cleanJid = (jid) => jid ? jid.split(':')[0].split('@')[0] : "";
+            const sender = msg.key.participant || msg.participant || msg.key.remoteJid;
+            const senderClean = cleanJid(sender);
+            const ownerNumberClean = "237696814391";
+
+            const senderIsAdmin = groupMetadata.participants.some(p => {
+                const pClean = cleanJid(p.id);
+                return pClean === senderClean && (p.admin === "admin" || p.admin === "superadmin");
+            });
+
+            const isOwner = senderClean === ownerNumberClean;
+
+            if (!isOwner && !senderIsAdmin) {
+                return sock.sendMessage(from, { text: "❌ Tu dois être admin pour utiliser cette commande." });
+            }
+
             const participants = groupMetadata.participants.map(p => p.id);
 
             if (participants.length === 0) {
