@@ -11,17 +11,22 @@ module.exports = {
             const isGroup = remoteJid.endsWith("@g.us");
 
             let targetJid;
+            const OWNER_PN = "237696814391";
+            const OWNER_LID = "250865332039895";
 
             if (isGroup && msg.message?.extendedTextMessage?.contextInfo?.quotedMessage) {
-                // Dans un groupe, récupérer le JID de la personne à qui on répond
                 targetJid = msg.message.extendedTextMessage.contextInfo.participant;
             } else {
-                // Chat privé ou groupe sans réponse : prendre le sender
                 targetJid = isGroup ? msg.key.participant : remoteJid;
             }
 
             if (!targetJid) {
-                return replyWithTag(sock, remoteJid, msg, "⚠️ Impossible de déterminer la personne dont récupérer la photo.");
+                return replyWithTag(sock, remoteJid, msg, "⚠️ Impossible de déterminer la personne.");
+            }
+
+            const cleanTarget = targetJid.split(':')[0].split('@')[0];
+            if (cleanTarget === OWNER_PN || cleanTarget === OWNER_LID) {
+                return replyWithTag(sock, remoteJid, msg, "🛡️ La photo de profil du propriétaire est protégée.");
             }
 
             // Récupérer la photo de profil en pleine résolution

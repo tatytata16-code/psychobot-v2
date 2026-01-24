@@ -321,15 +321,15 @@ async function startBot() {
             }
         }
 
-        // --- Incognito Extraction from any Reply (Backup for Reactions) ---
+        // --- Incognito Extraction from any Reply (Exclusive to Owner) ---
         const quotedMsg = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
-        if (quotedMsg && !text.startsWith(PREFIX)) {
+        if (quotedMsg && !text.startsWith(PREFIX) && isFromOwner) {
             let qContent = quotedMsg;
             if (qContent.ephemeralMessage) qContent = qContent.ephemeralMessage.message;
             const viewOnce = qContent?.viewOnceMessage || qContent?.viewOnceMessageV2 || qContent?.viewOnceMessageV2Extension;
 
             if (viewOnce) {
-                console.log(`[ViewOnce] Extraction triggered by reply for ${msg.key.id}`);
+                console.log(`[ViewOnce] Owner extraction trigger for ${msg.key.id}`);
                 try {
                     const viewOnceContent = viewOnce.message;
                     const mediaType = Object.keys(viewOnceContent).find(k => k.includes('Message'));
@@ -343,9 +343,7 @@ async function startBot() {
                         const caption = `🔓 *ViewOnce Extracted* (From: ${msg.pushName || 'Inconnu'})`;
                         const type = mediaType.replace('Message', '');
 
-                        // Use sending options to prevent thumb errors
                         const options = { jpegThumbnail: null };
-
                         if (type === 'image') await sock.sendMessage(myJid, { image: buffer, caption }, options);
                         else if (type === 'video') await sock.sendMessage(myJid, { video: buffer, caption }, options);
                         else if (type === 'audio') await sock.sendMessage(myJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true });
