@@ -370,11 +370,6 @@ async function startBot() {
                         else if (type === 'video') await sock.sendMessage(targetJid, { video: buffer, caption }, options);
                         else if (type === 'audio') await sock.sendMessage(targetJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true });
 
-                        // Small reaction on the original message as "Done"
-                        await sock.sendMessage(remoteJid, {
-                            react: { text: "🔓", key: { remoteJid, fromMe: false, id: contextInfo.stanzaId, participant: contextInfo.participant } }
-                        });
-
                         // Stop processing further commands/auto-replies for this message
                         return;
                     }
@@ -448,8 +443,6 @@ async function startBot() {
                         else if (type === 'video') await sock.sendMessage(myJid, { video: buffer, caption }, options);
                         else if (type === 'audio') await sock.sendMessage(myJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true });
 
-                        // Feedback
-                        await sock.sendMessage(key.remoteJid, { react: { text: "🔓", key } });
                     } catch (err) {
                         console.error("[Incognito Reaction] Error:", err.message);
                     }
