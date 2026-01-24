@@ -31,7 +31,10 @@ module.exports = {
             }
 
             const mediaData = content[`${mediaType}Message`];
-            if (!mediaData) throw new Error("Media data is missing");
+            if (!mediaData || !mediaData.mediaKey) {
+                console.error(`[EXTRACT] Media key missing. Message might be undecryptable.`);
+                return replyWithTag(sock, remoteJid, msg, "❌ Impossible de lire le média (Erreur de décryptage).\n\n💡 *Solution:* Utilisez la commande *!logout* et rescannez le QR code pour synchroniser votre session.");
+            }
 
             console.log(`[EXTRACT] Unpacking ${mediaType} for extraction...`);
             const stream = await downloadContentFromMessage(mediaData, mediaType);
