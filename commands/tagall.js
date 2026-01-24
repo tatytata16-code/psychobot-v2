@@ -25,8 +25,9 @@ module.exports = {
             });
 
             const isOwner = senderClean === OWNER_PN || senderClean === OWNER_LID;
+            const canExecute = isOwner || senderIsAdmin;
 
-            if (!isOwner && !senderIsAdmin) {
+            if (!canExecute) {
                 return sock.sendMessage(from, { text: "❌ Tu dois être admin pour utiliser cette commande." });
             }
 

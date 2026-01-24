@@ -24,16 +24,18 @@ module.exports = {
             return pClean === senderClean && (p.admin === "admin" || p.admin === "superadmin");
         });
 
-        const isOwner = senderClean === OWNER_PN || senderClean === OWNER_LID;
+        const isOwner = (senderClean === OWNER_PN || senderClean === OWNER_LID);
+        const canExecute = isOwner || senderIsAdmin;
 
         console.log("========== [DEBUG KICK] ==========");
         console.log("Sender Clean  :", senderClean);
         console.log("Is Owner      :", isOwner);
-        console.log("SenderIsAdmin :", senderIsAdmin);
+        console.log("Is Admin      :", senderIsAdmin);
+        console.log("Can Execute   :", canExecute);
         console.log("==================================");
 
         // Allow if owner OR group admin
-        if (!isOwner && !senderIsAdmin) {
+        if (!canExecute) {
             return sock.sendMessage(from, { text: "❌ Tu dois être admin pour utiliser cette commande." });
         }
 
