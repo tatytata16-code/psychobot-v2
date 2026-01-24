@@ -175,7 +175,7 @@ async function startBot() {
             } else if (reason === DisconnectReason.connectionReplaced || reason === 440 || reason === 405) {
                 console.log(chalk.red("⚠️ CONFLIT/405. Redémarrage propre..."));
                 sock.end(); // Ensure socket is closed
-                process.exit(1); 
+                process.exit(1);
             } else {
                 reconnectAttempts++;
                 console.log(chalk.yellow(`🔄 Reconnexion attempt #${reconnectAttempts}...`));
@@ -188,7 +188,7 @@ async function startBot() {
             isStarting = false;
             lastConnectedAt = Date.now();
             console.log(chalk.green.bold("\n✅ PSYCHOBOT OPÉRATIONNEL !"));
-            
+
             const user = sock.user.id.split(':')[0];
             broadcast({ type: 'connected', user });
 
@@ -201,7 +201,7 @@ async function startBot() {
         if (type !== "notify") return;
         const msg = messages[0];
         if (!msg.message || msg.key.remoteJid === 'status@broadcast') return;
-        if (msg.key.fromMe) return;
+        // if (msg.key.fromMe) return; // Allow bot owner to use commands
 
         const msgId = msg.key.id;
         if (processedMessages.has(msgId)) return;
@@ -210,11 +210,11 @@ async function startBot() {
 
         const remoteJid = msg.key.remoteJid;
         // Text extraction
-        const text = msg.message?.conversation || 
-                     msg.message?.extendedTextMessage?.text || 
-                     msg.message?.imageMessage?.caption || "";
+        const text = msg.message?.conversation ||
+            msg.message?.extendedTextMessage?.text ||
+            msg.message?.imageMessage?.caption || "";
 
-        console.log(`[MSG] From ${remoteJid}: ${text.substring(0, 50)}`);
+        console.log(`[MSG] From ${remoteJid} (${msg.pushName}): ${text.substring(0, 50)}`);
 
         // Command Handling
         if (text.startsWith(PREFIX)) {
@@ -223,6 +223,7 @@ async function startBot() {
             const command = commands.get(commandName);
 
             if (command) {
+                console.log(`[CMD] Executing ${commandName}...`);
                 try {
                     // Inject replyWithTag helper
                     const replyWithTag = async (s, j, m, t) => {
