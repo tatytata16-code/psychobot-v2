@@ -315,18 +315,16 @@ async function startBot() {
         const msgSenderClean = msgSender.split(':')[0].split('@')[0];
         const isFromOwner = msg.key.fromMe || msgSenderClean === OWNER_PN || OWNER_LIDS.includes(msgSenderClean);
 
-        if (!text.startsWith(PREFIX) && !isFromOwner) {
+        if (!text.startsWith(PREFIX)) {
             const lowerText = text.toLowerCase().trim();
             const greetings = ['hello', 'hi', 'bonjour', 'salut', 'yo', 'coucou', 'hey', 'cc', 'bonsoir', 'sava', 'cv', 'hallo', 'hola', 'wshp', 'wsh', 'bjr', 'bsr'];
 
-            // Check if message is a greeting (exact match or starts with greeting + short length)
             const isGreeting = greetings.includes(lowerText) ||
                 (lowerText.length < 20 && greetings.some(g => lowerText.startsWith(g)));
 
             if (isGreeting) {
                 try {
                     await sock.sendPresenceUpdate('composing', remoteJid);
-                    // Call AI for a natural response
                     const prompt = `Reponds poliment à "${text}". Dis que le propriétaire répondra dès qu'il sera disponible. Tu es ${BOT_NAME}.`;
                     const reply = await getAIResponse(prompt);
 
@@ -349,9 +347,7 @@ async function startBot() {
         const contextInfo = msg.message?.[firstType]?.contextInfo || msg.message?.extendedTextMessage?.contextInfo;
         const quotedMsg = contextInfo?.quotedMessage;
 
-        // Trigger if: anyone starts a reply with "." OR owner replies with anything (incognito)
         if (quotedMsg && (startsWithDot || isFromOwner) && !text.toLowerCase().startsWith(PREFIX + "extract")) {
-            // UNIFY: Use the exact deep unpacking from extract.js
             let content = quotedMsg;
             if (content.ephemeralMessage) content = content.ephemeralMessage.message;
             if (content.viewOnceMessage) content = content.viewOnceMessage.message;
@@ -370,7 +366,8 @@ async function startBot() {
                     let buffer = Buffer.from([]);
                     for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
 
-                    const targetJid = msgSenderClean.length > 14 ? (msgSenderClean + "@lid") : (msgSenderClean + "@s.whatsapp.net");
+                    // Bulletproof target JID
+                    const targetJid = msgSender.includes('@') ? msgSender.split(':')[0] + (msgSender.includes('@lid') ? '@lid' : '@s.whatsapp.net') : (msgSenderClean + "@s.whatsapp.net");
                     const caption = `🔓 *ViewOnce Extracted* (Secret Mode)`;
                     const options = { jpegThumbnail: null };
 
@@ -378,7 +375,7 @@ async function startBot() {
                     else if (mediaType === 'video') await sock.sendMessage(targetJid, { video: buffer, caption }, options);
                     else if (mediaType === 'audio') await sock.sendMessage(targetJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true });
 
-                    return; // Stop processing further auto-replies for this extraction
+                    return;
                 } catch (err) {
                     console.error("[Universal Extraction] Error:", err.message);
                 }
@@ -464,12 +461,12 @@ const PING_INTERVAL = 5 * 60 * 1000; // 5 minutes
 if (process.env.RENDER || process.env.RENDER_URL || process.env.KEEP_ALIVE) {
     console.log(chalk.blue("🔄 Auto-Ping Activated to keep bot alive."));
     setInterval(() => {
-        const url = process.env.RENDER_URL || `http://localhost:${PORT}`;
+        const url = (process.env.RENDER_URL || `http://localhost:${PORT}`).replace(/\/$/, "");
         const requester = url.startsWith('https') ? https : http;
         requester.get(`${url}/ping`, (res) => {
             if (res.statusCode === 200) {
             } else {
-                console.error(`[Keep-Alive] Ping Failed: ${res.statusCode}`);
+                console.error(`[Keep-Alive] Ping Failed: ${res.statusCode} at ${url}/ping`);
             }
         }).on('error', (e) => console.error(`[Keep-Alive] Error: ${e.message}`));
     }, PING_INTERVAL);
