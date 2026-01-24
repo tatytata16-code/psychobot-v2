@@ -143,7 +143,21 @@ async function startBot() {
     // Ensure session folder exists
     if (!fs.existsSync(AUTH_FOLDER)) fs.mkdirSync(AUTH_FOLDER, { recursive: true });
 
-    console.log(chalk.gray("🔍 Chargement des informations de session..."));
+    // --- SESSION_DATA Support (for Permanent Render Connection) ---
+    if (process.env.SESSION_DATA) {
+        console.log(chalk.blue("� SESSION_DATA détectée. Restauration de la session..."));
+        try {
+            const credsPath = path.join(AUTH_FOLDER, 'creds.json');
+            if (!fs.existsSync(credsPath)) {
+                const sessionBuffer = Buffer.from(process.env.SESSION_DATA, 'base64').toString('utf-8');
+                fs.writeFileSync(credsPath, sessionBuffer);
+                console.log(chalk.green("✅ Session restaurée avec succès."));
+            }
+        } catch (e) {
+            console.error(chalk.red("❌ Erreur lors de la restauration SESSION_DATA:"), e.message);
+        }
+    }
+
     const { state, saveCreds } = await useMultiFileAuthState(AUTH_FOLDER);
     const logger = pino({ level: 'info' });
 
