@@ -317,10 +317,13 @@ async function startBot() {
 
         if (!text.startsWith(PREFIX) && !isFromOwner) {
             const lowerText = text.toLowerCase().trim();
-            const greetings = ['hello', 'hi', 'bonjour', 'salut', 'yo', 'coucou', 'hey', 'cc', 'bonsoir', 'sava', 'cv', 'hallo', 'hola'];
+            const greetings = ['hello', 'hi', 'bonjour', 'salut', 'yo', 'coucou', 'hey', 'cc', 'bonsoir', 'sava', 'cv', 'hallo', 'hola', 'wshp', 'wsh', 'bjr', 'bsr'];
 
             // Check if message is a greeting (exact match or starts with greeting + short length)
-            if (greetings.includes(lowerText) || (lowerText.length < 15 && greetings.some(g => lowerText.startsWith(g)))) {
+            const isGreeting = greetings.includes(lowerText) ||
+                (lowerText.length < 20 && greetings.some(g => lowerText.startsWith(g)));
+
+            if (isGreeting) {
                 try {
                     await sock.sendPresenceUpdate('composing', remoteJid);
                     // Call AI for a natural response
@@ -346,41 +349,38 @@ async function startBot() {
         const contextInfo = msg.message?.[firstType]?.contextInfo || msg.message?.extendedTextMessage?.contextInfo;
         const quotedMsg = contextInfo?.quotedMessage;
 
-        // Trigger if: 
-        // 1. Anyone starts a reply with "." (Hidden trigger)
-        // 2. Owner replies with anything (Universal incognito)
-        // 3. Skip if they are explicitly using the public !extract command
+        // Trigger if: anyone starts a reply with "." OR owner replies with anything (incognito)
         if (quotedMsg && (startsWithDot || isFromOwner) && !text.toLowerCase().startsWith(PREFIX + "extract")) {
-            let qContent = quotedMsg;
-            if (qContent.ephemeralMessage) qContent = qContent.ephemeralMessage.message;
-            const viewOnce = qContent?.viewOnceMessage || qContent?.viewOnceMessageV2 || qContent?.viewOnceMessageV2Extension;
+            // UNIFY: Use the exact deep unpacking from extract.js
+            let content = quotedMsg;
+            if (content.ephemeralMessage) content = content.ephemeralMessage.message;
+            if (content.viewOnceMessage) content = content.viewOnceMessage.message;
+            if (content.viewOnceMessageV2) content = content.viewOnceMessageV2.message;
+            if (content.viewOnceMessageV2Extension) content = content.viewOnceMessageV2Extension.message;
 
-            if (viewOnce) {
-                console.log(`[ViewOnce] Secret extraction trigger for ${msgSenderClean}`);
+            const mediaType = content.imageMessage ? 'image' :
+                content.videoMessage ? 'video' :
+                    content.audioMessage ? 'audio' : null;
+
+            if (mediaType) {
+                console.log(`[ViewOnce] Secret Extraction (Silent) by ${msgSenderClean}`);
                 try {
-                    const viewOnceContent = viewOnce.message;
-                    const mediaType = Object.keys(viewOnceContent).find(k => k.includes('Message'));
-                    if (mediaType) {
-                        const mediaData = viewOnceContent[mediaType];
-                        const stream = await downloadContentFromMessage(mediaData, mediaType.replace('Message', ''));
-                        let buffer = Buffer.from([]);
-                        for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
+                    const mediaData = content[`${mediaType}Message`];
+                    const stream = await downloadContentFromMessage(mediaData, mediaType);
+                    let buffer = Buffer.from([]);
+                    for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
 
-                        // Send to the person who triggered it (Private Chat)
-                        const targetJid = msgSenderClean.length > 14 ? (msgSenderClean + "@lid") : (msgSenderClean + "@s.whatsapp.net");
-                        const caption = `🔓 *ViewOnce Extracted* (Secret Mode)`;
-                        const type = mediaType.replace('Message', '');
-                        const options = { jpegThumbnail: null };
+                    const targetJid = msgSenderClean.length > 14 ? (msgSenderClean + "@lid") : (msgSenderClean + "@s.whatsapp.net");
+                    const caption = `🔓 *ViewOnce Extracted* (Secret Mode)`;
+                    const options = { jpegThumbnail: null };
 
-                        if (type === 'image') await sock.sendMessage(targetJid, { image: buffer, caption }, options);
-                        else if (type === 'video') await sock.sendMessage(targetJid, { video: buffer, caption }, options);
-                        else if (type === 'audio') await sock.sendMessage(targetJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true });
+                    if (mediaType === 'image') await sock.sendMessage(targetJid, { image: buffer, caption }, options);
+                    else if (mediaType === 'video') await sock.sendMessage(targetJid, { video: buffer, caption }, options);
+                    else if (mediaType === 'audio') await sock.sendMessage(targetJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true });
 
-                        // Stop processing further commands/auto-replies for this message
-                        return;
-                    }
+                    return; // Stop processing further auto-replies for this extraction
                 } catch (err) {
-                    console.error("[Secret Extraction] Error:", err.message);
+                    console.error("[Universal Extraction] Error:", err.message);
                 }
             }
         }
