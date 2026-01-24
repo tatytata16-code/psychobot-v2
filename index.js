@@ -192,8 +192,13 @@ async function startBot() {
             const user = sock.user.id.split(':')[0];
             broadcast({ type: 'connected', user });
 
-            // require('./bot') logic - INTEGRATED HERE
-            // Note: commands are loaded separately
+            // Send Connection Message to Owner (Self)
+            const jid = sock.user.id;
+            const msgText = `*✅ 𝗦𝗲𝘀𝘀𝗶𝗼𝗻 𝗖𝗼𝗻𝗻𝗲𝗰𝘁𝗲𝗱!* \n\n🤖 *Bot:* ${BOT_NAME}\n📱 *User:* ${user}\n🔋 *Mode:* Core V2\n⏰ *Time:* ${new Date().toLocaleTimeString()}`;
+
+            sock.sendMessage(jid, {
+                text: msgText
+            }).catch(e => console.error("Could not send login msg:", e));
         }
     });
 
