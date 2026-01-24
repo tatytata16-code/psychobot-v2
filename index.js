@@ -217,6 +217,11 @@ async function startBot() {
         if (connection) console.log(chalk.blue(`📡 Status: ${connection}`));
 
         if (qr) {
+            // Safety: Don't show QR if we are already connected (prevents ghosting)
+            if (connection === 'open' || lastConnectedAt > 0) {
+                console.log(chalk.gray(`[QR] Ignored (Connected).`));
+                return;
+            }
             latestQR = qr;
             console.log(chalk.yellow(`[QR] Nouveau code disponible.`));
             try {
@@ -251,6 +256,7 @@ async function startBot() {
                 process.exit(1);
             } else {
                 reconnectAttempts++;
+                lastConnectedAt = 0; // Reset session status so QR can show if needed
                 console.log(chalk.yellow(`🔄 Reconnexion attempt #${reconnectAttempts}...`));
                 broadcast({ type: 'status', message: `Retrying connection (${reconnectAttempts})...` });
                 setTimeout(() => startBot(), 5000);
