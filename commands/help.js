@@ -20,14 +20,16 @@ module.exports = {
         helpText += `│  Voici la liste de mes commandes :\n`;
 
         const availableCommands = Array.from(commands.values())
+            .filter(cmd => !cmd.adminOnly)
             .sort((a, b) => a.name.localeCompare(b.name));
 
         if (availableCommands.length > 0) {
             availableCommands.forEach(command => {
                 helpText += `│\n│  ◈ *${PREFIX}${command.name}*\n│     ↳ _${command.description || 'Pas de description'}_\n`;
             });
+            helpText += `│\n│  💡 *Propriétaire/Admin?* Tapez *!admin* pour les outils de gestion.\n`;
         } else {
-            helpText += `│\n│  ⚠️ Aucune commande disponible pour le moment.\n`;
+            helpText += `│\n│  ⚠️ Aucune commande publique disponible.\n`;
         }
 
         helpText += `│\n╰───≼ 🔥 XYBERCLAN 🔥 ≽───╯`;

@@ -4,6 +4,7 @@ const path = require('path');
 module.exports = {
     name: 'logout',
     description: 'Efface la session et redémarre le bot (utile en cas d\'erreurs de décryptage)',
+    adminOnly: true,
     run: async ({ sock, msg, replyWithTag }) => {
         // Restricted to owner usually or just anyone if it's a private bot
         const remoteJid = msg.key.remoteJid;

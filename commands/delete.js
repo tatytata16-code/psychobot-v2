@@ -1,7 +1,7 @@
 module.exports = {
     name: "delete",
     description: "Supprime n’importe quel message dans le groupe (le bot doit être admin).",
-    adminOnly: false,
+    adminOnly: true,
     run: async ({ sock, msg }) => {
         const from = msg.key.remoteJid;
 

@@ -1,6 +1,7 @@
 module.exports = {
     name: "promote",
     description: "Promote un membre en admin",
+    adminOnly: true,
     run: async ({ sock, msg, args }) => {
         if (!msg.key.remoteJid.endsWith("@g.us")) return;
         const from = msg.key.remoteJid;

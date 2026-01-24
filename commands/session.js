@@ -4,6 +4,7 @@ const path = require('path');
 module.exports = {
     name: 'session',
     description: 'Affiche la session ID (Base64) pour une connexion permanente sur Render.',
+    adminOnly: true,
     run: async ({ sock, msg, replyWithTag }) => {
         try {
             const AUTH_FOLDER = path.join(__dirname, "../session");

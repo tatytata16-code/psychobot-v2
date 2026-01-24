@@ -2,6 +2,7 @@
 module.exports = {
     name: "antidelete",
     description: "Restaure les messages supprimés dans le chat.",
+    adminOnly: true,
     run: async ({ sock, msg, replyWithTag }) => {
         // Stocker les messages reçus globalement
         if (!global.allMessages) global.allMessages = {};
