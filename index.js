@@ -249,9 +249,11 @@ async function startBot() {
                     await sock.sendMessage(remoteJid, { text: reply }, { quoted: msg });
                 } catch (err) {
                     console.error("[AI] Error:", err.message);
-                    // Fallback message if AI fails
+                    const is503 = err.message.includes('503');
+                    const errorMsg = is503 ? "L'IA est temporairement saturée. Le propriétaire vous répondra dès qu'il sera disponible." : "Merci de m'avoir contacté. Le propriétaire vous répondra dès qu'il sera disponible.";
+
                     await sock.sendMessage(remoteJid, {
-                        text: `*✅ Message Reçu*\n\nMerci de m'avoir contacté. Le propriétaire vous répondra dès qu'il sera disponible.\n\nType *!help* to see my commands.`
+                        text: `*✅ Message Reçu*\n\n${errorMsg}\n\nType *!help* to see my commands.`
                     }, { quoted: msg });
                 }
             }
@@ -280,41 +282,38 @@ async function startBot() {
 
     const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 
-    // Reaction Handler for ViewOnce Extraction
+    // Reaction Handler for ViewOnce Extraction (Incognito)
     sock.ev.on("messages.reaction", async (reactions) => {
         for (const reaction of reactions) {
             const { key } = reaction;
             const archivedMsg = messageCache.get(key.id);
 
             if (archivedMsg) {
-                const realMsg = archivedMsg.message?.ephemeralMessage?.message || archivedMsg.message;
-                const viewOnce = realMsg?.viewOnceMessage || realMsg?.viewOnceMessageV2;
+                let content = archivedMsg.message;
+                if (content.ephemeralMessage) content = content.ephemeralMessage.message;
+                const viewOnce = content?.viewOnceMessage || content?.viewOnceMessageV2 || content?.viewOnceMessageV2Extension;
 
                 if (viewOnce) {
-                    console.log(`[ViewOnce] Triggered extraction for ${key.id} by reaction.`);
+                    console.log(`[ViewOnce] Extraction triggered by reaction for ${key.id}`);
                     try {
                         const viewOnceContent = viewOnce.message;
                         const mediaType = Object.keys(viewOnceContent).find(k => k.includes('Message'));
+                        if (!mediaType) return;
+
                         const mediaData = viewOnceContent[mediaType];
-
-                        if (!mediaData) throw new Error("No media content found in ViewOnce message");
-
-                        console.log(`[ViewOnce] Downloading ${mediaType}...`);
                         const stream = await downloadContentFromMessage(mediaData, mediaType.replace('Message', ''));
                         let buffer = Buffer.from([]);
                         for await (const chunk of stream) {
                             buffer = Buffer.concat([buffer, chunk]);
                         }
 
-                        // Send back as normal media
-                        const caption = `🔓 *ViewOnce Extracted* (${archivedMsg.pushName})`;
-                        if (mediaType === 'imageMessage') {
-                            await sock.sendMessage(key.remoteJid, { image: buffer, caption }, { quoted: archivedMsg });
-                        } else if (mediaType === 'videoMessage') {
-                            await sock.sendMessage(key.remoteJid, { video: buffer, caption }, { quoted: archivedMsg });
-                        } else if (mediaType === 'audioMessage') {
-                            await sock.sendMessage(key.remoteJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true }, { quoted: archivedMsg });
-                        }
+                        // Send back to the user's Note-to-Self for incognito
+                        const caption = `🔓 *ViewOnce Extracted* (From: ${archivedMsg.pushName})`;
+                        const type = mediaType.replace('Message', '');
+
+                        if (type === 'image') await sock.sendMessage(sock.user.id, { image: buffer, caption });
+                        else if (type === 'video') await sock.sendMessage(sock.user.id, { video: buffer, caption });
+                        else if (type === 'audio') await sock.sendMessage(sock.user.id, { audio: buffer, mimetype: 'audio/mp4', ptt: true });
 
                         console.log(`[ViewOnce] Extraction successful for ${key.id}`);
                     } catch (err) {

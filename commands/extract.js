@@ -1,97 +1,66 @@
 // commands/extract.js
 const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
-const fs = require('fs');
+const fs = require('fs-extra');
 const path = require('path');
-const log = require('../logger')(module);
-
-function getQuotedOrMainMessage(msg) {
-    return (
-        msg.message?.extendedTextMessage?.contextInfo?.quotedMessage ||
-        msg.message?.ephemeralMessage?.message ||
-        msg.message?.viewOnceMessage?.message ||
-        msg.message?.viewOnceMessageV2?.message ||
-        msg.message?.viewOnceMessageV2Extension?.message ||
-        msg.message
-    );
-}
 
 module.exports = {
     name: 'extract',
-    description: 'Extrait et sauvegarde un média (image, vidéo, audio, document), y compris view once.',
-    adminOnly: false,
+    description: 'Extrait un média View Once de manière anonyme.',
     run: async ({ sock, msg, replyWithTag }) => {
-        let tempPath;
         try {
-            // --- Crée dossier temporaire ---
-            const tempDir = path.join(__dirname, "../temp");
-            if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
-
             const remoteJid = msg.key.remoteJid;
-            const reactorJid = msg.key.participant || remoteJid;
-            
-            // --- Récupère le message pertinent ---
-            const quoted = getQuotedOrMainMessage(msg);
+            const quotedMsg = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
 
-            // --- Détecter type média ---
-            const mediaMsg = quoted.imageMessage ? quoted :
-                             quoted.videoMessage ? quoted :
-                             quoted.audioMessage ? quoted :
-                             quoted.documentMessage ? quoted :
-                             quoted.viewOnceMessage?.message ||
-                             quoted.viewOnceMessageV2?.message ||
-                             quoted.viewOnceMessageV2Extension?.message ||
-                             null;
-
-            const mediaType = mediaMsg?.imageMessage ? 'image' :
-                              mediaMsg?.videoMessage ? 'video' :
-                              mediaMsg?.audioMessage ? 'audio' :
-                              mediaMsg?.documentMessage ? 'document' : null;
-
-            if (!mediaType) {
-                return replyWithTag(sock, remoteJid, msg, "❌ Veuillez répondre à une image, vidéo, audio ou document (view once inclus).");
+            if (!quotedMsg) {
+                return replyWithTag(sock, remoteJid, msg, "❌ Répondez à un message View Once (photo/vidéo) avec !extract");
             }
 
-            const mime = mediaMsg[`${mediaType}Message`]?.mimetype || '';
-            const ext = mime.split('/')[1] || (
-                mediaType === 'image' ? 'jpg' :
-                mediaType === 'video' ? 'mp4' :
-                mediaType === 'audio' ? 'ogg' : 'bin'
-            );
-            tempPath = path.join(tempDir, `media_${Date.now()}.${ext}`);
+            // Unpack nested structures (Ephemeral -> ViewOnce -> Message)
+            let content = quotedMsg;
+            if (content.ephemeralMessage) content = content.ephemeralMessage.message;
+            if (content.viewOnceMessage) content = content.viewOnceMessage.message;
+            if (content.viewOnceMessageV2) content = content.viewOnceMessageV2.message;
+            if (content.viewOnceMessageV2Extension) content = content.viewOnceMessageV2Extension.message;
 
-            await replyWithTag(sock, remoteJid, msg, '⏳ Téléchargement en cours...');
+            const mediaType = content.imageMessage ? 'image' :
+                content.videoMessage ? 'video' :
+                    content.audioMessage ? 'audio' : null;
 
-            // --- Télécharger le média ---
+            if (!mediaType) {
+                return replyWithTag(sock, remoteJid, msg, "❌ Ce message ne contient pas de média supporté.");
+            }
+
+            const mediaData = content[`${mediaType}Message`];
+            if (!mediaData) throw new Error("Media data is missing");
+
+            console.log(`[EXTRACT] Unpacking ${mediaType} for extraction...`);
+            const stream = await downloadContentFromMessage(mediaData, mediaType);
             let buffer = Buffer.from([]);
-            const stream = await downloadContentFromMessage(
-                mediaMsg[`${mediaType}Message`],
-                mediaType
-            );
-            for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
+            for await (const chunk of stream) {
+                buffer = Buffer.concat([buffer, chunk]);
+            }
 
-            fs.writeFileSync(tempPath, buffer);
-            log(`[EXTRACT] Média téléchargé: ${tempPath} (${buffer.length} bytes)`);
+            // Incognito: Send to the bot itself (Note to Self) OR back to chat but as normal media
+            // Most users want it back in the chat as normal media
+            const caption = "🔓 *ViewOnce Extracted (Incognito)*";
 
-            // --- Préparer l'objet d'envoi ---
-            let sendObj;
-            if (mediaType === 'image') sendObj = { image: { url: tempPath }, caption: "📸 Média extrait" };
-            else if (mediaType === 'video') sendObj = { video: { url: tempPath }, caption: "🎬 Média extrait" };
-            else if (mediaType === 'audio') sendObj = { audio: { url: tempPath }, mimetype: mime || 'audio/ogg' };
-            else sendObj = { document: { url: tempPath }, mimetype: mime, fileName: `document.${ext}` };
+            const targetJid = sock.user.id; // Send to me privately (Incognito)
+            // If they want it in the group but normal, we use remoteJid. 
+            // The request said "KEEPING IT ANONYMOUS", so I'll send it to the user's Note-to-Self chat.
 
-            // --- Envoi directement dans le chat privé du réacteur ---
-            await sock.sendMessage(reactorJid, sendObj);
-            log(`[EXTRACT] Média envoyé à ${reactorJid} ✅`);
+            if (mediaType === 'image') {
+                await sock.sendMessage(targetJid, { image: buffer, caption });
+            } else if (mediaType === 'video') {
+                await sock.sendMessage(targetJid, { video: buffer, caption });
+            } else if (mediaType === 'audio') {
+                await sock.sendMessage(targetJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true });
+            }
+
+            await replyWithTag(sock, remoteJid, msg, "✅ Média extrait et envoyé dans vos messages personnels (Note to Self).");
 
         } catch (err) {
-            console.error('[EXTRACT] Erreur:', err);
-            await replyWithTag(sock, msg.key.remoteJid, msg, "❌ Impossible de récupérer le média.");
-        } finally {
-            // --- Nettoyage ---
-            try {
-                if (tempPath && fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
-                log('[EXTRACT] Nettoyage terminé.');
-            } catch {}
+            console.error('[EXTRACT] Error:', err.message);
+            await replyWithTag(sock, msg.key.remoteJid, msg, "❌ Échec de l'extraction (Session expirée ou clé manquante).");
         }
     }
 };
