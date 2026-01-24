@@ -18,14 +18,14 @@ async function getAIResponse(prompt) {
 }
 
 module.exports = {
-    name: 'actionverite',
+    name: 'av',
     description: 'Obtenez une Action ou une Vérité générée par IA.',
     run: async ({ sock, msg, args, replyWithTag }) => {
         const type = args[0]?.toLowerCase();
         const from = msg.key.remoteJid;
 
         if (type !== 'action' && type !== 'vérité' && type !== 'verite') {
-            return replyWithTag(sock, from, msg, "🎲 *Jeu Action ou Vérité*\n\nUtilisation:\n- `!actionverite action` : Pour un défi physique/social\n- `!actionverite vérité` : Pour une question indiscrète");
+            return replyWithTag(sock, from, msg, "🎲 *Jeu Action ou Vérité*\n\nUtilisation:\n- `!av action` : Pour un défi physique/social\n- `!av vérité` : Pour une question indiscrète");
         }
 
         const isAction = type === 'action';
