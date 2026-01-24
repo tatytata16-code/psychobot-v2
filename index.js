@@ -15,26 +15,29 @@ const os = require('os');
 const axios = require('axios');
 
 async function getAIResponse(prompt) {
-    // List of free AI APIs to rotate in case of failure
     const apis = [
         { url: `https://hercai.onrender.com/v3/hercai?question=${encodeURIComponent(prompt)}`, extract: (d) => d.reply },
         { url: `https://api.vreden.my.id/api/gpt4?text=${encodeURIComponent(prompt)}`, extract: (d) => d.result || d.reply },
         { url: `https://api.agatz.xyz/api/gpt4?message=${encodeURIComponent(prompt)}`, extract: (d) => d.data },
         { url: `https://api.popcat.xyz/chatbot?msg=${encodeURIComponent(prompt)}`, extract: (d) => d.response },
-        { url: `https://api.simsimi.net/v2/?text=${encodeURIComponent(prompt)}&lc=fr`, extract: (d) => d.success },
-        { url: `https://guruapi.tech/api/chatgpt?text=${encodeURIComponent(prompt)}`, extract: (d) => d.result }
+        { url: `https://sh-api-one.vercel.app/api/gpt?q=${encodeURIComponent(prompt)}`, extract: (d) => d.answer },
+        { url: `https://simsimi.site/api/v2/?text=${encodeURIComponent(prompt)}&lc=fr`, extract: (d) => d.message },
+        { url: `https://guruapi.tech/api/chatgpt?text=${encodeURIComponent(prompt)}`, extract: (d) => d.result },
+        { url: `https://api.yanzbotz.my.id/api/ai/llama3?query=${encodeURIComponent(prompt)}`, extract: (d) => d.result }
     ];
 
     for (const api of apis) {
         try {
-            const res = await axios.get(api.url, { timeout: 10000 });
+            const res = await axios.get(api.url, { timeout: 15000 });
             const result = api.extract(res.data);
-            if (result && result.length > 0 && !result.includes("failed")) return result;
+            if (result && result.length > 5 && !result.toLowerCase().includes("failed") && !result.toLowerCase().includes("error")) {
+                return result;
+            }
         } catch (e) {
             continue;
         }
     }
-    return "Désolé, je suis un peu surchargé. Le propriétaire vous répondra dès que possible.";
+    return "Désolé, toutes mes sources IA sont saturées. Mon propriétaire vous répondra dès que possible !";
 }
 
 // --- Configuration ---
