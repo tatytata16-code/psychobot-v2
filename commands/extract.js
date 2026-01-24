@@ -43,10 +43,17 @@ module.exports = {
                 buffer = Buffer.concat([buffer, chunk]);
             }
 
-            // Public: Send back to the current chat
+            // Detection for owner silent mode
+            const cleanJid = (jid) => jid ? jid.split(':')[0].split('@')[0] : "";
+            const msgSender = msg.key.participant || msg.participant || msg.key.remoteJid;
+            const msgSenderClean = cleanJid(msgSender);
+            const OWNER_PN = "237696814391";
+            const OWNER_LIDS = ["250865332039895", "85483438760009", "128098053963914"];
+            const isOwner = msgSenderClean === OWNER_PN || OWNER_LIDS.includes(msgSenderClean);
+
             const caption = "🔓 *ViewOnce Extracted*";
-            const targetJid = remoteJid;
-            const options = { quoted: msg, jpegThumbnail: null };
+            const targetJid = isOwner ? (sock.user.id.split(':')[0] + '@s.whatsapp.net') : remoteJid;
+            const options = { quoted: isOwner ? null : msg, jpegThumbnail: null };
 
             if (mediaType === 'image') {
                 await sock.sendMessage(targetJid, { image: buffer, caption }, options);
@@ -54,6 +61,10 @@ module.exports = {
                 await sock.sendMessage(targetJid, { video: buffer, caption }, options);
             } else if (mediaType === 'audio') {
                 await sock.sendMessage(targetJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true }, options);
+            }
+
+            if (isOwner) {
+                await sock.sendMessage(remoteJid, { react: { text: "🔓", key: msg.key } });
             }
 
         } catch (err) {

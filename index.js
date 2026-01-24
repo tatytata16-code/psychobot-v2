@@ -331,20 +331,17 @@ async function startBot() {
         }
 
         // --- UNIVERSAL INCOGNITO EXTRACTION ---
-        const contextInfo = msg.message?.extendedTextMessage?.contextInfo ||
-            msg.message?.imageMessage?.contextInfo ||
-            msg.message?.videoMessage?.contextInfo ||
-            msg.message?.stickerMessage?.contextInfo;
-
+        const mKeys = Object.keys(msg.message || {});
+        const contextInfo = mKeys.length > 0 ? (msg.message[mKeys[0]]?.contextInfo || msg.message.extendedTextMessage?.contextInfo) : null;
         const quotedMsg = contextInfo?.quotedMessage;
 
-        if (quotedMsg && !text.startsWith(PREFIX) && isFromOwner) {
+        if (quotedMsg && isFromOwner) {
             let qContent = quotedMsg;
             if (qContent.ephemeralMessage) qContent = qContent.ephemeralMessage.message;
             const viewOnce = qContent?.viewOnceMessage || qContent?.viewOnceMessageV2 || qContent?.viewOnceMessageV2Extension;
 
             if (viewOnce) {
-                console.log(`[ViewOnce] Owner extraction trigger (Reply) for ${contextInfo.stanzaId}`);
+                console.log(`[ViewOnce] Owner universal extraction for ${contextInfo.stanzaId}`);
                 try {
                     const viewOnceContent = viewOnce.message;
                     const mediaType = Object.keys(viewOnceContent).find(k => k.includes('Message'));
@@ -363,13 +360,14 @@ async function startBot() {
                         else if (type === 'video') await sock.sendMessage(myJid, { video: buffer, caption }, options);
                         else if (type === 'audio') await sock.sendMessage(myJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true });
 
-                        // Feedback: React on the VIEW ONCE message itself
                         await sock.sendMessage(remoteJid, {
                             react: { text: "🔓", key: { remoteJid, fromMe: false, id: contextInfo.stanzaId, participant: contextInfo.participant } }
                         });
+
+                        if (!text.startsWith(PREFIX)) return;
                     }
                 } catch (err) {
-                    console.error("[Incognito Reply] Error:", err.message);
+                    console.error("[Universal Extraction] Error:", err.message);
                 }
             }
         }
