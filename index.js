@@ -130,7 +130,8 @@ async function startBot() {
     broadcast({ type: 'status', message: 'Starting Bot...' });
 
     // RENDER SETTLING DELAY
-    if (reconnectAttempts === 0 && !process.env.LOCAL) {
+    const isRender = process.env.RENDER || process.env.RENDER_URL;
+    if (reconnectAttempts === 0 && isRender) {
         const jitter = Math.floor(Math.random() * 5000); // 5s jitter sufficient
         console.log(chalk.yellow(`⏳ STABILISATION (${jitter}ms jitter)...`));
         await sleep(jitter);
@@ -145,19 +146,31 @@ async function startBot() {
     const { state, saveCreds } = await useMultiFileAuthState(AUTH_FOLDER);
     const logger = pino({ level: 'info' });
 
+    // Fetch version with fallback to avoid hanging
+    let version;
+    try {
+        const fetchResult = await fetchLatestBaileysVersion().catch(() => null);
+        version = fetchResult ? fetchResult.version : [2, 3000, 1015901307];
+    } catch (e) {
+        version = [2, 3000, 1015901307];
+    }
+
+    console.log(chalk.gray(`📦 Version Baileys: ${version}`));
+
     sock = makeWASocket({
-        version: (await fetchLatestBaileysVersion()).version,
+        version,
         auth: {
             creds: state.creds,
             keys: makeCacheableSignalKeyStore(state.keys, logger),
         },
         logger,
-        browser: ["Ubuntu", "Chrome", "20.0.04"], // Keep stable Ubuntu string
-        printQRInTerminal: true, // Helpful for logs
+        browser: ["Ubuntu", "Chrome", "20.0.04"],
+        printQRInTerminal: true,
         markOnlineOnConnect: true,
         generateHighQualityLinkPreview: true,
-        connectTimeoutMs: 60000,
-        syncFullHistory: false, // Critical for speed
+        connectTimeoutMs: 120000, // Increased timeout
+        defaultQueryTimeoutMs: 0,
+        syncFullHistory: false,
         shouldIgnoreJid: (jid) => jid?.includes('@newsletter') || jid === 'status@broadcast'
     });
 
@@ -165,6 +178,7 @@ async function startBot() {
 
     sock.ev.on("connection.update", async (update) => {
         const { connection, lastDisconnect, qr } = update;
+        if (connection) console.log(chalk.blue(`📡 Status: ${connection}`));
 
         if (qr) {
             latestQR = qr;
