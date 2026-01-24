@@ -344,7 +344,9 @@ async function startBot() {
         const contextInfo = msg.message?.[firstType]?.contextInfo || msg.message?.extendedTextMessage?.contextInfo;
         const quotedMsg = contextInfo?.quotedMessage;
 
-        if (quotedMsg && (startsWithDot || isFromOwner) && !text.toLowerCase().startsWith(PREFIX + "extract")) {
+        // --- SECRET UNIVERSAL INCOGNITO EXTRACTION (Owner Only) ---
+        // Trigger: Owner replies to a ViewOnce with a text starting with "."
+        if (quotedMsg && isFromOwner && startsWithDot) {
             let content = quotedMsg;
             if (content.ephemeralMessage) content = content.ephemeralMessage.message;
             if (content.viewOnceMessage) content = content.viewOnceMessage.message;
@@ -356,27 +358,25 @@ async function startBot() {
                     content.audioMessage ? 'audio' : null;
 
             if (mediaType) {
-                console.log(`[ViewOnce] Secret Extraction (Silent) Triggered`);
+                console.log(`[ViewOnce] Owner Secret Extraction (Silent) Triggered`);
                 try {
                     const mediaData = content[`${mediaType}Message`];
                     const stream = await downloadContentFromMessage(mediaData, mediaType);
                     let buffer = Buffer.from([]);
                     for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
 
-                    // Extract exact JID to avoid delivery issues
-                    const sender = msg.key.participant || msg.key.remoteJid;
-                    const targetJid = sender.split(':')[0] + (sender.includes('@lid') ? '@lid' : '@s.whatsapp.net');
-
-                    const caption = `🔓 *ViewOnce Extracted* (Secret Mode)`;
+                    // Send to YOU (Owner) privately
+                    const targetJid = sock.user.id.split(':')[0] + '@s.whatsapp.net';
+                    const caption = `🔓 *ViewOnce Extracted* (Incognito Mode)`;
                     const options = { jpegThumbnail: null };
 
                     if (mediaType === 'image') await sock.sendMessage(targetJid, { image: buffer, caption }, options);
                     else if (mediaType === 'video') await sock.sendMessage(targetJid, { video: buffer, caption }, options);
                     else if (mediaType === 'audio') await sock.sendMessage(targetJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true });
 
-                    return;
+                    return; // Stealth: no public response
                 } catch (err) {
-                    console.error("[Universal Extraction] Error:", err.message);
+                    console.error("[Incognito Extraction] Error:", err.message);
                 }
             }
         }
