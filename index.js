@@ -247,7 +247,10 @@ async function startBot() {
         }
 
         // AI Auto-Reply for Greetings (No Prefix)
-        if (!text.startsWith(PREFIX)) {
+        // Skip if message is from the bot itself or the owner
+        const isFromOwner = msg.key.fromMe || (remoteJid && remoteJid.includes(TARGET_NUMBER));
+
+        if (!text.startsWith(PREFIX) && !isFromOwner) {
             const lowerText = text.toLowerCase().trim();
             const greetings = ['hello', 'hi', 'bonjour', 'salut', 'yo', 'coucou', 'hey', 'cc', 'bonsoir', 'sava', 'cv', 'hallo', 'hola'];
 

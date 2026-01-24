@@ -1,6 +1,5 @@
 node_modules/
-session/
-creds.json
+# session/ and creds.json removed to allow persistent connection push
 *.log
 .env
 bot.db
