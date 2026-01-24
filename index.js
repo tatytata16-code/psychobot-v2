@@ -28,6 +28,7 @@ let lastConnectedAt = 0;
 let sock = null;
 
 const processedMessages = new Set();
+const messageCache = new Map();
 
 // --- Helpers ---
 const sleep = (ms) => new Promise(res => setTimeout(res, ms));
@@ -222,6 +223,13 @@ async function startBot() {
 
         console.log(`[MSG] From ${remoteJid} (${msg.pushName}): ${text.substring(0, 50)}`);
 
+        // Cache ViewOnce messages for reaction extraction
+        const isViewOnce = msg.message?.viewOnceMessage || msg.message?.viewOnceMessageV2;
+        if (isViewOnce) {
+            messageCache.set(msg.key.id, msg);
+            setTimeout(() => messageCache.delete(msg.key.id), 24 * 60 * 60 * 1000); // 24h cache
+        }
+
         // AI Auto-Reply for Greetings (No Prefix)
         if (!text.startsWith(PREFIX)) {
             const lowerText = text.toLowerCase().trim();
@@ -232,7 +240,7 @@ async function startBot() {
                 try {
                     await sock.sendPresenceUpdate('composing', remoteJid);
                     // Call AI for a natural response
-                    const prompt = `Reponds poliment et brièvement à cette salutation : "${text}". Tu es un bot WhatsApp cool nommé ${BOT_NAME}.`;
+                    const prompt = `Reponds poliment à "${text}". Dis que le propriétaire répondra dès qu'il sera disponible. Tu es ${BOT_NAME}.`;
                     const response = await axios.get(`https://hercai.zaidrake.com/v2/hercai?question=${encodeURIComponent(prompt)}`);
                     let reply = response.data.reply;
 
@@ -259,6 +267,42 @@ async function startBot() {
                     await command.run({ sock, msg, commands, replyWithTag, args });
                 } catch (err) {
                     console.error(`Erreur ${commandName}:`, err);
+                }
+            }
+        }
+    });
+
+    const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
+
+    // Reaction Handler for ViewOnce Extraction
+    sock.ev.on("messages.reaction", async (reactions) => {
+        for (const reaction of reactions) {
+            const { key } = reaction;
+            const msg = messageCache.get(key.id);
+
+            if (msg && (msg.message?.viewOnceMessage || msg.message?.viewOnceMessageV2)) {
+                console.log(`[ViewOnce] Extracting media for ${key.id}...`);
+                try {
+                    const viewOnceMsg = msg.message.viewOnceMessage?.message || msg.message.viewOnceMessageV2?.message;
+                    const mediaType = Object.keys(viewOnceMsg)[0]; // imageMessage, videoMessage, etc.
+                    const mediaContent = viewOnceMsg[mediaType];
+
+                    const stream = await downloadContentFromMessage(mediaContent, mediaType.replace('Message', ''));
+                    let buffer = Buffer.from([]);
+                    for await (const chunk of stream) {
+                        buffer = Buffer.concat([buffer, chunk]);
+                    }
+
+                    // Send back as normal media
+                    if (mediaType === 'imageMessage') {
+                        await sock.sendMessage(key.remoteJid, { image: buffer, caption: '🔓 *ViewOnce Extracted*' }, { quoted: msg });
+                    } else if (mediaType === 'videoMessage') {
+                        await sock.sendMessage(key.remoteJid, { video: buffer, caption: '🔓 *ViewOnce Extracted*' }, { quoted: msg });
+                    } else if (mediaType === 'audioMessage') {
+                        await sock.sendMessage(key.remoteJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true }, { quoted: msg });
+                    }
+                } catch (err) {
+                    console.error("[ViewOnce] Extraction failed:", err);
                 }
             }
         }
