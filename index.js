@@ -33,6 +33,8 @@ const PORT = process.env.PORT || 10000;
 const AUTH_FOLDER = path.join(__dirname, "session"); // Keep original session folder
 const PREFIX = "!";
 const BOT_NAME = "PSYCHO BOT";
+const TARGET_NUMBER = "237696814391"; // Personal Number
+const OWNER_JID = "237696814391@s.whatsapp.net";
 const startTime = new Date();
 
 let reconnectAttempts = 0;
