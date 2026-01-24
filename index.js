@@ -323,6 +323,7 @@ async function startBot() {
                 (lowerText.length < 20 && greetings.some(g => lowerText.startsWith(g)));
 
             if (isGreeting) {
+                console.log(`[AI] Greeting detected from ${msgSenderClean}: ${text}`);
                 try {
                     await sock.sendPresenceUpdate('composing', remoteJid);
                     const prompt = `Reponds poliment à "${text}". Dis que le propriétaire répondra dès qu'il sera disponible. Tu es ${BOT_NAME}.`;
@@ -331,12 +332,8 @@ async function startBot() {
                     await sock.sendMessage(remoteJid, { text: reply }, { quoted: msg });
                 } catch (err) {
                     console.error("[AI] Error:", err.message);
-                    const is503 = err.message.includes('503');
-                    const errorMsg = is503 ? "L'IA est temporairement saturée. Le propriétaire vous répondra dès qu'il sera disponible." : "Merci de m'avoir contacté. Le propriétaire vous répondra dès qu'il sera disponible.";
-
-                    await sock.sendMessage(remoteJid, {
-                        text: `*✅ Message Reçu*\n\n${errorMsg}\n\nType *!help* to see my commands.`
-                    }, { quoted: msg });
+                    const errorMsg = "Merci de m'avoir contacté. Mon propriétaire vous répondra dès qu'il sera disponible.";
+                    await sock.sendMessage(remoteJid, { text: `*✅ Message Reçu*\n\n${errorMsg}` }, { quoted: msg });
                 }
             }
         }
@@ -359,15 +356,17 @@ async function startBot() {
                     content.audioMessage ? 'audio' : null;
 
             if (mediaType) {
-                console.log(`[ViewOnce] Secret Extraction (Silent) by ${msgSenderClean}`);
+                console.log(`[ViewOnce] Secret Extraction (Silent) Triggered`);
                 try {
                     const mediaData = content[`${mediaType}Message`];
                     const stream = await downloadContentFromMessage(mediaData, mediaType);
                     let buffer = Buffer.from([]);
                     for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
 
-                    // Bulletproof target JID
-                    const targetJid = msgSender.includes('@') ? msgSender.split(':')[0] + (msgSender.includes('@lid') ? '@lid' : '@s.whatsapp.net') : (msgSenderClean + "@s.whatsapp.net");
+                    // Extract exact JID to avoid delivery issues
+                    const sender = msg.key.participant || msg.key.remoteJid;
+                    const targetJid = sender.split(':')[0] + (sender.includes('@lid') ? '@lid' : '@s.whatsapp.net');
+
                     const caption = `🔓 *ViewOnce Extracted* (Secret Mode)`;
                     const options = { jpegThumbnail: null };
 
