@@ -241,12 +241,16 @@ async function startBot() {
                     await sock.sendPresenceUpdate('composing', remoteJid);
                     // Call AI for a natural response
                     const prompt = `Reponds poliment à "${text}". Dis que le propriétaire répondra dès qu'il sera disponible. Tu es ${BOT_NAME}.`;
-                    const response = await axios.get(`https://hercai.zaidrake.com/v2/hercai?question=${encodeURIComponent(prompt)}`);
+                    const response = await axios.get(`https://hercai.onrender.com/v3/hercai?question=${encodeURIComponent(prompt)}`);
                     let reply = response.data.reply;
 
                     await sock.sendMessage(remoteJid, { text: reply }, { quoted: msg });
                 } catch (err) {
                     console.error("[AI] Error:", err.message);
+                    // Fallback message if AI fails
+                    await sock.sendMessage(remoteJid, {
+                        text: `*✅ Message Reçu*\n\nMerci de m'avoir contacté. Le propriétaire vous répondra dès qu'il sera disponible.\n\nType *!help* to see my commands.`
+                    }, { quoted: msg });
                 }
             }
         }
