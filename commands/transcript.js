@@ -29,39 +29,50 @@ module.exports = {
                 buffer = Buffer.concat([buffer, chunk]);
             }
 
-            // Prepare Form Data for Whisper API (using a public provider)
-            // Using api.vreden.my.id as they often have reliable STT
-            const form = new FormData();
-            form.append('file', buffer, { filename: 'audio.mp3', contentType: 'audio/mpeg' });
+            // Prepare Form Data for Transcription APIs
+            const providers = [
+                {
+                    url: 'https://api.vreden.my.id/api/stt',
+                    makeForm: (buf) => {
+                        const fd = new FormData();
+                        fd.append('file', buf, { filename: 'audio.mp3', contentType: 'audio/mpeg' });
+                        return fd;
+                    },
+                    extract: (res) => res.data.result || res.data.text
+                },
+                {
+                    url: 'https://api.agatz.xyz/api/stt',
+                    makeForm: (buf) => {
+                        const fd = new FormData();
+                        fd.append('file', buf, { filename: 'audio.mp3', contentType: 'audio/mpeg' });
+                        return fd;
+                    },
+                    extract: (res) => res.data.data || res.data.result
+                }
+            ];
 
-            // Using guruapi or agatz as fallbacks
-            try {
-                const res = await axios.post('https://api.vreden.my.id/api/stt', form, {
-                    headers: { ...form.getHeaders() }
-                });
-
-                const transcript = res.data.result || res.data.text;
-
-                if (!transcript) throw new Error("Format de réponse inconnu");
-
-                const responseText = `📝 *Transcription Audio*\n\n${transcript}`;
-                await sock.sendMessage(remoteJid, { text: responseText }, { quoted: msg });
-
-            } catch (err) {
-                // Fallback attempt with GuruAPI
-                console.log("Primary STT failed, trying fallback...");
-                const form2 = new FormData();
-                form2.append('audio', buffer, { filename: 'audio.mp3', contentType: 'audio/mpeg' });
-
-                const res2 = await axios.post('https://guruapi.tech/api/stt', form2, {
-                    headers: { ...form2.getHeaders() }
-                });
-
-                const transcript2 = res2.data.result;
-                if (!transcript2) throw new Error("Saturation STT");
-
-                await sock.sendMessage(remoteJid, { text: `📝 *Transcription Audio*\n\n${transcript2}` }, { quoted: msg });
+            let transcript = null;
+            for (const provider of providers) {
+                try {
+                    const form = provider.makeForm(buffer);
+                    const res = await axios.post(provider.url, form, {
+                        headers: { ...form.getHeaders() },
+                        timeout: 30000
+                    });
+                    transcript = provider.extract(res);
+                    if (transcript && transcript.trim().length > 0) break;
+                } catch (e) {
+                    console.error(`Provider ${provider.url} failed:`, e.message);
+                    continue;
+                }
             }
+
+            if (!transcript) {
+                throw new Error("Saturation STT (Aucun serveur n'a répondu)");
+            }
+
+            const responseText = `📝 *Transcription Audio*\n━━━━━━━━━━━━━━\n${transcript}`;
+            await sock.sendMessage(remoteJid, { text: responseText }, { quoted: msg });
 
         } catch (err) {
             console.error('Transcription Error:', err);
