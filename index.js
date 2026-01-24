@@ -43,7 +43,8 @@ const AUTH_FOLDER = path.join(__dirname, "session");
 const PREFIX = "!";
 const BOT_NAME = "PSYCHO BOT";
 const OWNER_PN = "237696814391";
-const OWNER_LIDS = ["250865332039895", "85483438760009", "128098053963914"];
+const OWNER_LIDS = ["250865332039895", "85483438760009", "128098053963914", "243941626613920"];
+const cleanJid = (jid) => jid ? jid.split(':')[0].split('@')[0] : "";
 const startTime = new Date();
 
 let reconnectAttempts = 0;
@@ -331,8 +332,8 @@ async function startBot() {
         }
 
         // --- UNIVERSAL INCOGNITO EXTRACTION ---
-        const mKeys = Object.keys(msg.message || {});
-        const contextInfo = mKeys.length > 0 ? (msg.message[mKeys[0]]?.contextInfo || msg.message.extendedTextMessage?.contextInfo) : null;
+        const firstType = Object.keys(msg.message || {})[0];
+        const contextInfo = msg.message?.[firstType]?.contextInfo || msg.message?.extendedTextMessage?.contextInfo;
         const quotedMsg = contextInfo?.quotedMessage;
 
         if (quotedMsg && isFromOwner && !text.toLowerCase().startsWith(PREFIX + "extract")) {
@@ -454,9 +455,9 @@ if (process.env.RENDER || process.env.RENDER_URL || process.env.KEEP_ALIVE) {
     console.log(chalk.blue("🔄 Auto-Ping Activated to keep bot alive."));
     setInterval(() => {
         const url = process.env.RENDER_URL || `http://localhost:${PORT}`;
-        http.get(`${url}/ping`, (res) => {
+        const requester = url.startsWith('https') ? https : http;
+        requester.get(`${url}/ping`, (res) => {
             if (res.statusCode === 200) {
-                // console.log(`[Keep-Alive] Ping successful (${url})`);
             } else {
                 console.error(`[Keep-Alive] Ping Failed: ${res.statusCode}`);
             }
