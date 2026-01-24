@@ -14,6 +14,20 @@ const bodyParser = require("body-parser");
 const os = require('os');
 const axios = require('axios');
 
+async function getAIResponse(prompt) {
+    try {
+        const res = await axios.get(`https://hercai.onrender.com/v3/hercai?question=${encodeURIComponent(prompt)}`);
+        return res.data.reply;
+    } catch (e) {
+        try {
+            const res = await axios.get(`https://api.vreden.my.id/api/gpt4?text=${encodeURIComponent(prompt)}`);
+            return res.data.result || res.data.reply;
+        } catch (e2) {
+            throw e2;
+        }
+    }
+}
+
 // --- Configuration ---
 const PORT = process.env.PORT || 10000;
 const AUTH_FOLDER = path.join(__dirname, "session"); // Keep original session folder
@@ -243,8 +257,7 @@ async function startBot() {
                     await sock.sendPresenceUpdate('composing', remoteJid);
                     // Call AI for a natural response
                     const prompt = `Reponds poliment à "${text}". Dis que le propriétaire répondra dès qu'il sera disponible. Tu es ${BOT_NAME}.`;
-                    const response = await axios.get(`https://hercai.onrender.com/v3/hercai?question=${encodeURIComponent(prompt)}`);
-                    let reply = response.data.reply;
+                    const reply = await getAIResponse(prompt);
 
                     await sock.sendMessage(remoteJid, { text: reply }, { quoted: msg });
                 } catch (err) {
@@ -310,10 +323,11 @@ async function startBot() {
                         // Send back to the user's Note-to-Self for incognito
                         const caption = `🔓 *ViewOnce Extracted* (From: ${archivedMsg.pushName})`;
                         const type = mediaType.replace('Message', '');
+                        const myJid = sock.user.id.split(':')[0] + '@s.whatsapp.net';
 
-                        if (type === 'image') await sock.sendMessage(sock.user.id, { image: buffer, caption });
-                        else if (type === 'video') await sock.sendMessage(sock.user.id, { video: buffer, caption });
-                        else if (type === 'audio') await sock.sendMessage(sock.user.id, { audio: buffer, mimetype: 'audio/mp4', ptt: true });
+                        if (type === 'image') await sock.sendMessage(myJid, { image: buffer, caption });
+                        else if (type === 'video') await sock.sendMessage(myJid, { video: buffer, caption });
+                        else if (type === 'audio') await sock.sendMessage(myJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true });
 
                         console.log(`[ViewOnce] Extraction successful for ${key.id}`);
                     } catch (err) {
