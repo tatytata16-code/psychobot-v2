@@ -1,7 +1,7 @@
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const axios = require('axios');
 
-const genAI = new GoogleGenerativeAI('AIzaSyCaqZKBKdBLTRgOtX7cvAycZZTQSlD639c');
+const genAI = new GoogleGenerativeAI('AIzaSyDEXEePwpBBBm6df5bobgawk0qLqGtq-h8');
 
 async function getAIResponse(prompt) {
     // 1. Essayer Gemini 2.5 Flash
