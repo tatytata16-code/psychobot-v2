@@ -11,7 +11,7 @@ async function getAIResponse(prompt) {
         const text = result.response.text();
         if (text && text.trim().length > 0) return text.trim();
     } catch (error) {
-        console.error('[Gemini 2.5 Error]: Quota atteint.');
+        console.error('[Gemini 2.5 Error]:', error.message || error);
     }
 
     // 2. Fallback Gemini 1.5 Flash
@@ -21,7 +21,7 @@ async function getAIResponse(prompt) {
         const text = result.response.text();
         if (text && text.trim().length > 0) return text.trim();
     } catch (error) {
-        console.error('[Gemini 1.5 Error]: Quota atteint.');
+        console.error('[Gemini 1.5 Error]:', error.message || error);
     }
 
     // 3. Flotte de proxys (Redondance totale)

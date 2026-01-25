@@ -9,14 +9,14 @@ async function getAIResponse(prompt) {
         const result = await model.generateContent(prompt);
         const text = result.response.text();
         if (text && text.trim().length > 0) return text.trim();
-    } catch (e) { console.error('[Gemini 2.5] Failed'); }
+    } catch (e) { console.error('[Gemini 2.5 Error]:', e.message || e); }
 
     try {
         const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
         const result = await model.generateContent(prompt);
         const text = result.response.text();
         if (text && text.trim().length > 0) return text.trim();
-    } catch (e) { console.error('[Gemini 1.5] Failed'); }
+    } catch (e) { console.error('[Gemini 1.5 Error]:', e.message || e); }
 
     const apis = [
         { url: `https://api.bk9.site/ai/gpt4?q=${encodeURIComponent(prompt)}`, extract: (d) => d.BK9 },

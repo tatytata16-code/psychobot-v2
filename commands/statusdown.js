@@ -38,7 +38,10 @@ module.exports = {
             for await (const chunk of stream) chunks.push(chunk);
 
             const ext = mediaType === "video" ? "mp4" : "jpg";
-            const fileName = path.join(__dirname, `../downloads/status_${Date.now()}.${ext}`);
+            const downloadDir = path.join(__dirname, '../downloads');
+            if (!fs.existsSync(downloadDir)) fs.mkdirSync(downloadDir, { recursive: true });
+
+            const fileName = path.join(downloadDir, `status_${Date.now()}.${ext}`);
             fs.writeFileSync(fileName, Buffer.concat(chunks));
 
             await replyWithTag(sock, remoteJid, msg, `✅ Statut téléchargé : ${fileName}`);
