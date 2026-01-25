@@ -1,12 +1,19 @@
-const { GoogleGenerativeAI } = require('@google/generative-ai');
+const { GoogleGenerativeAI, HarmCategory, HarmBlockThreshold } = require('@google/generative-ai');
 const axios = require('axios');
 
 const genAI = new GoogleGenerativeAI('AIzaSyDEXEePwpBBBm6df5bobgawk0qLqGtq-h8');
 
+const safetySettings = [
+    { category: HarmCategory.HARM_CATEGORY_HARASSMENT, threshold: HarmBlockThreshold.BLOCK_NONE },
+    { category: HarmCategory.HARM_CATEGORY_HATE_SPEECH, threshold: HarmBlockThreshold.BLOCK_NONE },
+    { category: HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT, threshold: HarmBlockThreshold.BLOCK_NONE },
+    { category: HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT, threshold: HarmBlockThreshold.BLOCK_NONE },
+];
+
 async function getAIResponse(prompt) {
     // 1. Essayer Gemini 2.5 Flash
     try {
-        const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+        const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash', safetySettings });
         const result = await model.generateContent(prompt);
         const text = result.response.text();
         if (text && text.trim().length > 0) return text.trim();
@@ -16,7 +23,7 @@ async function getAIResponse(prompt) {
 
     // 2. Fallback Gemini 1.5 Flash
     try {
-        const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+        const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash', safetySettings });
         const result = await model.generateContent(prompt);
         const text = result.response.text();
         if (text && text.trim().length > 0) return text.trim();
