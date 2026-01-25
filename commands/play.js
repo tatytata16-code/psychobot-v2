@@ -21,8 +21,13 @@ module.exports = {
 
             // Check how to call yt-dlp
             let ytdlpCmd = 'yt-dlp';
-            try { await execAsync('yt-dlp --version'); }
-            catch (e) { ytdlpCmd = 'python3 -m yt_dlp'; }
+            const localBin = path.join(__dirname, '../bin/yt-dlp');
+            if (fs.existsSync(localBin)) {
+                ytdlpCmd = localBin;
+            } else {
+                try { await execAsync('yt-dlp --version'); }
+                catch (e) { ytdlpCmd = 'python3 -m yt_dlp'; }
+            }
 
             // Search with yt-dlp
             const searchCmd = `${ytdlpCmd} "ytsearch:${query}" --get-id --get-title --get-duration --no-warnings --quiet`;
