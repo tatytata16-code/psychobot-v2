@@ -48,7 +48,8 @@ async function callModel(modelId, prompt) {
             if (text) return text;
         } catch (err) {
             const status = err?.status || err?.response?.status;
-            if (!RETRYABLE_STATUS.has(status) && attempt > 0) break;
+            console.error(`[Gemini ${modelId} Error]:`, err.message || err);
+            if (status && !RETRYABLE_STATUS.has(status) && attempt > 0) break;
             attempt++;
             await wait(BASE_WAIT_MS * Math.pow(2, attempt) + Math.floor(Math.random() * 500));
         }
