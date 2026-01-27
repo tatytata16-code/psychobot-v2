@@ -13,11 +13,15 @@ const http = require('http');
 const bodyParser = require("body-parser");
 const os = require('os');
 const axios = require('axios');
+const cron = require('node-cron');
+const googleTTS = require('google-tts-api');
 require('dotenv').config();
 const Groq = require("groq-sdk");
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
 async function getAIResponse(prompt) {
+    if (!groq) return "❌ Erreur config: Clé API manquante sur le serveur.";
+
     if (!prompt || typeof prompt !== 'string') {
         return "Please provide a valid prompt.";
     }
@@ -52,6 +56,18 @@ const OWNER_PN = "237696814391";
 const OWNER_LIDS = ["250865332039895", "85483438760009", "128098053963914", "243941626613920"];
 const cleanJid = (jid) => jid ? jid.split(':')[0].split('@')[0] : "";
 const startTime = new Date();
+const botStartTime = Math.floor(Date.now() / 1000);
+
+async function notifyOwner(text) {
+    try {
+        const ownerJid = OWNER_PN + "@s.whatsapp.net";
+        if (sock?.user) {
+            await sock.sendMessage(ownerJid, { text: `🛡️ *LOGS SYSTÈME PSYCHO-BOT*\n━━━━━━━━━━━━━━\n${text}` });
+        }
+    } catch (e) {
+        console.error("Owner Notification Failed:", e.message);
+    }
+}
 
 let reconnectAttempts = 0;
 let isStarting = false;
@@ -64,6 +80,7 @@ const messageCache = new Map();
 const antideletePool = new Map(); // Global message pool for antidelete
 const antilinkGroups = new Set(); // Groups with antilink ON
 const antideleteGroups = new Set(); // Groups with antidelete ON
+let readReceiptsEnabled = false; // Global toggle for read receipts
 
 // --- Helpers ---
 const sleep = (ms) => new Promise(res => setTimeout(res, ms));
@@ -109,6 +126,7 @@ app.use('/qr', (req, res) => res.sendFile(__path + '/qr.html'));
 app.get('/', (req, res) => res.sendFile(__path + '/index.html'));
 
 // Health check endpoint
+app.get('/health', (req, res) => res.status(200).send('OK'));
 app.get('/ping', (req, res) => res.status(200).json({
     status: 'alive',
     uptime: process.uptime(),
@@ -299,6 +317,9 @@ async function startBot() {
         if (type !== "notify") return;
         const msg = messages[0];
 
+        // 2. Ignore messages sent before the bot was turned on
+        if (msg.messageTimestamp < botStartTime) return;
+
         // --- AUTO-VIEW & AUTO-LIKE STATUS ---
         if (msg.key.remoteJid === 'status@broadcast') {
             const statusOwner = msg.key.participant || msg.participant;
@@ -412,10 +433,19 @@ async function startBot() {
                     const reply = await getAIResponse(prompt);
 
                     await sock.sendMessage(remoteJid, { text: reply }, { quoted: msg });
+
+                    // Mark as read AFTER sending reply if enabled
+                    if (readReceiptsEnabled) {
+                        await sock.readMessages([msg.key]);
+                    }
                 } catch (err) {
                     console.error("[AI] Error:", err.message);
                     const errorMsg = "Merci de m'avoir contacté. Mon propriétaire vous répondra dès qu'il sera disponible.";
                     await sock.sendMessage(remoteJid, { text: `*✅ Message Reçu*\n\n${errorMsg}` }, { quoted: msg });
+
+                    if (readReceiptsEnabled) {
+                        await sock.readMessages([msg.key]);
+                    }
                 }
             }
         }
@@ -467,6 +497,22 @@ async function startBot() {
         if (text.startsWith(PREFIX)) {
             const args = text.slice(PREFIX.length).trim().split(/ +/);
             const commandName = args.shift().toLowerCase();
+
+            // Special Handle for internal state toggles
+            if (commandName === 'readreceipts') {
+                if (isFromOwner) {
+                    const toggle = args[0]?.toLowerCase();
+                    if (toggle === 'on') readReceiptsEnabled = true;
+                    else if (toggle === 'off') readReceiptsEnabled = false;
+                    else readReceiptsEnabled = !readReceiptsEnabled;
+
+                    await sock.sendMessage(remoteJid, { text: `✅ Read Receipts: *${readReceiptsEnabled ? 'ON' : 'OFF'}*` }, { quoted: msg });
+                } else {
+                    await sock.sendMessage(remoteJid, { text: "❌ Owner only." }, { quoted: msg });
+                }
+                return;
+            }
+
             const command = commands.get(commandName);
 
             if (command) {
@@ -559,22 +605,83 @@ async function startBot() {
             }
         }
     });
+
+    // --- AI CALL HANDLER (Smart Digital Secretary) ---
+    sock.ev.on('call', async (callEvents) => {
+        for (const call of callEvents) {
+            // Check for missed, rejected or timeout statuses
+            if (call.status === 'timeout' || call.status === 'rejected' || call.status === 'missed') {
+                const callerId = call.from;
+                console.log(chalk.yellow(`[Call] Missed/Rejected call from ${callerId}`));
+
+                try {
+                    // 1. Generate professional excuse via AI (Llama 3 8B for speed)
+                    let aiText = "Désolé, je ne peux pas répondre pour le moment. Je vous rappelle dès que possible.";
+
+                    if (groq) {
+                        try {
+                            const chatCompletion = await groq.chat.completions.create({
+                                messages: [
+                                    {
+                                        role: "system",
+                                        content: "Tu es l'assistant de PSYCHO-BOT. Génère une seule phrase très courte (max 15 mots) et professionnelle pour dire que le propriétaire est occupé. Pas d'humour, reste sérieux."
+                                    }
+                                ],
+                                model: "llama3-8b-8192",
+                                max_tokens: 100,
+                            });
+                            aiText = chatCompletion.choices[0]?.message?.content || aiText;
+                        } catch (aiErr) {
+                            console.error('[Call AI Error]:', aiErr.message);
+                        }
+                    }
+
+                    // 2. Convert to Voice Note (Google TTS)
+                    const audioUrl = googleTTS.getAudioUrl(aiText, {
+                        lang: 'fr',
+                        slow: false,
+                        host: 'https://translate.google.com',
+                    });
+
+                    // 3. Send Voice Note to Caller
+                    await sock.sendMessage(callerId, {
+                        audio: { url: audioUrl },
+                        mimetype: 'audio/mp4',
+                        ptt: true
+                    });
+
+                    // 4. Notify Owner
+                    const ownerJid = sock.user.id.split(':')[0] + '@s.whatsapp.net';
+                    await sock.sendMessage(ownerJid, {
+                        text: `📞 *Appel Manqué (Auto-Reply)*\n━━━━━━━━━━━━━━\n👤 *De:* @${callerId.split('@')[0]}\n📝 *Assistant:* "${aiText.trim()}"`,
+                        mentions: [callerId]
+                    });
+
+                    console.log(`✅ Missed call handled with AI Voice Note: "${aiText}"`);
+                    await notifyOwner(`📞 Appel manqué de @${callerId.split('@')[0]} géré par l'IA.`);
+
+                } catch (err) {
+                    console.error("[Call Handler Error]:", err.message);
+                }
+            }
+        }
+    });
 }
 
 // --- Anti-Idle (Keep Alive) ---
-const PING_INTERVAL = 5 * 60 * 1000; // 5 minutes
-// Force keep-alive if on Render (auto-detect) or explicitly enabled
-if (process.env.RENDER || process.env.RENDER_URL || process.env.KEEP_ALIVE) {
-    console.log(chalk.blue("🔄 Auto-Ping Activated to keep bot alive."));
-    setInterval(() => {
-        const url = `http://localhost:${PORT}`;
-        http.get(`${url}/ping`, (res) => {
-            if (res.statusCode !== 200) {
-                console.error(`[Keep-Alive] Internal Ping Failed: ${res.statusCode}`);
-            }
-        }).on('error', (e) => console.error(`[Keep-Alive] Error: ${e.message}`));
-    }, PING_INTERVAL);
-}
+// Self-ping to keep alive on Render
+cron.schedule('*/10 * * * *', async () => {
+    try {
+        const renderUrl = process.env.RENDER_URL;
+        if (renderUrl) {
+            const url = renderUrl.endsWith('/') ? renderUrl : `${renderUrl}/`;
+            await axios.get(`${url}ping`);
+            process.stdout.write(chalk.gray('🔄 Factory Keep-alive successful\n'));
+        }
+    } catch (error) {
+        console.error(chalk.red('❌ Factory Keep-alive failed:'), error.message);
+    }
+});
 
 loadCommands();
 server.listen(PORT, () => {
@@ -582,7 +689,27 @@ server.listen(PORT, () => {
     startBot();
 });
 
-process.on('uncaughtException', (err) => {
-    console.error('Critical Error:', err);
-    // setTimeout(() => startBot(), 10000); // Only restart if needed, process exit typically better for container
+process.on('SIGTERM', async () => {
+    console.log(chalk.red("\n🛑 SIGTERM RECEIVED. Shutting down bot..."));
+    if (sock) {
+        sock.end();
+        console.log(chalk.gray("Socket closed."));
+    }
+    process.exit(0);
+});
+
+
+process.on('uncaughtException', (error) => {
+    const msg = error?.message || String(error);
+    const ignorableErrors = ['Connection Closed', 'Timed Out', 'conflict', 'Stream Errored', 'Bad MAC', 'No session found', 'No matching sessions', 'EPIPE', 'ECONNRESET', 'PreKeyError'];
+    if (ignorableErrors.some(e => msg.includes(e))) return;
+    console.error('Uncaught Exception:', error);
+    process.exit(1);
+});
+
+process.on('unhandledRejection', (reason) => {
+    const msg = reason?.message || String(reason);
+    const ignorableErrors = ['Connection Closed', 'Timed Out', 'conflict', 'Stream Errored', 'Bad MAC', 'No session found', 'No matching sessions', 'EPIPE', 'ECONNRESET', 'PreKeyError'];
+    if (ignorableErrors.some(e => msg.includes(e))) return;
+    console.error('Unhandled Rejection at:', reason);
 });
