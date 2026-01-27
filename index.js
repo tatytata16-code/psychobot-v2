@@ -169,6 +169,8 @@ async function startBot() {
     broadcast({ type: 'status', message: 'Starting Bot...' });
 
     // RENDER SETTLING DELAY
+    const OWNER_PN = process.env.OWNER_NUMBER || "237696814391";
+    const OWNER_LIDS = process.env.OWNER_IDS ? process.env.OWNER_IDS.split(",").map(id => id.trim()) : ["250865332039895", "85483438760009", "128098053963914", "243941626613920"];
     const isRender = process.env.RENDER || process.env.RENDER_URL;
     if (reconnectAttempts === 0 && isRender) {
         const jitter = Math.floor(Math.random() * 5000); // 5s jitter sufficient
