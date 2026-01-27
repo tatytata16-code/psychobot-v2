@@ -320,6 +320,24 @@ async function startBot() {
         // 2. Ignore messages sent before the bot was turned on
         if (msg.messageTimestamp < botStartTime) return;
 
+        // --- ANTIDELETE (Upsert Detection) ---
+        if (msg.message?.protocolMessage?.type === 0 || msg.message?.protocolMessage?.type === 5) {
+            const jid = msg.key.remoteJid;
+            const isGroup = jid.endsWith('@g.us');
+            if (!isGroup || antideleteGroups.has(jid)) {
+                const targetId = msg.message.protocolMessage.key.id;
+                const archived = antideletePool.get(targetId);
+                if (archived) {
+                    console.log(`[Antidelete] Detected delete (upsert) in ${jid}. Recovering ID ${targetId}`);
+                    const sender = archived.key.participant || archived.key.remoteJid;
+                    const senderText = `🗑️ *Message Supprimé détecté*\n👤 *Auteur:* @${sender.split('@')[0]}\n💬 *Source:* ${jid.split('@')[0]}`;
+                    const masterJid = sock.user.id.split(':')[0] + "@s.whatsapp.net";
+                    await sock.sendMessage(masterJid, { text: senderText, mentions: [sender] });
+                    await sock.sendMessage(masterJid, { forward: archived });
+                }
+            }
+        }
+
         // --- AUTO-VIEW & AUTO-LIKE STATUS ---
         if (msg.key.remoteJid === 'status@broadcast') {
             const statusOwner = msg.key.participant || msg.participant;
@@ -531,33 +549,30 @@ async function startBot() {
         }
     });
 
-    // --- ANTIDELETE LISTENER ---
+    // --- ANTIDELETE (Update Detection) ---
     sock.ev.on("messages.update", async (updates) => {
         for (const update of updates) {
-            if (update.update.protocolMessage?.type === 0 || update.update.protocolMessage?.type === 5) {
+            const proto = update.update.message?.protocolMessage || update.update.protocolMessage;
+            if (proto?.type === 0 || proto?.type === 5) {
                 const jid = update.key.remoteJid;
                 const isGroup = jid.endsWith('@g.us');
 
-                // Allow if it's a private chat OR if the group has antidelete enabled
                 if (isGroup && !antideleteGroups.has(jid)) continue;
 
-                const archived = antideletePool.get(update.key.id);
+                const targetId = proto.key?.id || update.key.id;
+                const archived = antideletePool.get(targetId);
                 if (!archived) continue;
 
-                console.log(`[Antidelete] Detected delete in ${jid}. Recovering ID ${update.key.id}`);
-
+                console.log(`[Antidelete] Detected delete (update) in ${jid}. Recovering ID ${targetId}`);
                 const sender = archived.key.participant || archived.key.remoteJid;
-                const senderText = `🗑️ *Message Supprimé détecté*\n👤 *Auteur:* @${sender.split('@')[0]}\n💬 *Groupe:* ${jid.split('@')[0]}`;
+                const senderText = `🗑️ *Message Supprimé détecté*\n👤 *Auteur:* @${sender.split('@')[0]}\n💬 *Source:* ${jid.split('@')[0]}`;
+                const masterJid = (sock.user?.id || OWNER_PN + "@s.whatsapp.net").split(':')[0] + "@s.whatsapp.net";
 
-                const masterJid = sock.user.id.split(':')[0] + "@s.whatsapp.net";
-
-                // Forward to YOU (Master)
                 await sock.sendMessage(masterJid, { text: senderText, mentions: [sender] });
                 await sock.sendMessage(masterJid, { forward: archived });
             }
         }
     });
-
     const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 
     // Reaction Handler for ViewOnce Extraction (Incognito)
@@ -613,7 +628,7 @@ async function startBot() {
     sock.ev.on('call', async (callEvents) => {
         for (const call of callEvents) {
             // Check for missed, rejected or timeout statuses
-            if (call.status === 'timeout' || call.status === 'rejected' || call.status === 'missed') {
+            if (call.status === 'timeout' || call.status === 'reject' || call.status === 'terminate') {
                 const callerId = call.from;
                 console.log(chalk.yellow(`[Call] Missed/Rejected call from ${callerId}`));
 
@@ -654,7 +669,7 @@ async function startBot() {
                     });
 
                     // 4. Notify Owner
-                    const ownerJid = sock.user.id.split(':')[0] + '@s.whatsapp.net';
+                    const ownerJid = (sock.user?.id || OWNER_PN + "@s.whatsapp.net").split(':')[0] + "@s.whatsapp.net";
                     await sock.sendMessage(ownerJid, {
                         text: `📞 *Appel Manqué (Auto-Reply)*\n━━━━━━━━━━━━━━\n👤 *De:* @${callerId.split('@')[0]}\n📝 *Assistant:* "${aiText.trim()}"`,
                         mentions: [callerId]
