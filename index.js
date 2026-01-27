@@ -52,8 +52,13 @@ const PORT = process.env.PORT || 10000;
 const AUTH_FOLDER = path.join(__dirname, "session");
 const PREFIX = "!";
 const BOT_NAME = "PSYCHO BOT";
-const OWNER_PN = "237696814391";
-const OWNER_LIDS = ["250865332039895", "85483438760009", "128098053963914", "243941626613920"];
+const OWNER_PN = process.env.OWNER_NUMBER || "237696814391";
+const OWNER_LIDS = process.env.OWNER_IDS ? process.env.OWNER_IDS.split(",").map(id => id.trim()) : ["250865332039895", "85483438760009", "128098053963914", "243941626613920"];
+const isOwner = (jid) => {
+    if (typeof jid !== 'string') return false;
+    const clean = jid.split(':')[0].split('@')[0];
+    return (OWNER_PN && clean === OWNER_PN) || OWNER_LIDS.includes(clean);
+};
 const cleanJid = (jid) => jid ? jid.split(':')[0].split('@')[0] : "";
 const startTime = new Date();
 const botStartTime = Math.floor(Date.now() / 1000);
@@ -169,8 +174,6 @@ async function startBot() {
     broadcast({ type: 'status', message: 'Starting Bot...' });
 
     // RENDER SETTLING DELAY
-    const OWNER_PN = process.env.OWNER_NUMBER || "237696814391";
-    const OWNER_LIDS = process.env.OWNER_IDS ? process.env.OWNER_IDS.split(",").map(id => id.trim()) : ["250865332039895", "85483438760009", "128098053963914", "243941626613920"];
     const isRender = process.env.RENDER || process.env.RENDER_URL;
     if (reconnectAttempts === 0 && isRender) {
         const jitter = Math.floor(Math.random() * 5000); // 5s jitter sufficient
