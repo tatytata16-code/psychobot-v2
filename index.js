@@ -536,7 +536,10 @@ async function startBot() {
         for (const update of updates) {
             if (update.update.protocolMessage?.type === 0 || update.update.protocolMessage?.type === 5) {
                 const jid = update.key.remoteJid;
-                if (!antideleteGroups.has(jid)) continue;
+                const isGroup = jid.endsWith('@g.us');
+
+                // Allow if it's a private chat OR if the group has antidelete enabled
+                if (isGroup && !antideleteGroups.has(jid)) continue;
 
                 const archived = antideletePool.get(update.key.id);
                 if (!archived) continue;
