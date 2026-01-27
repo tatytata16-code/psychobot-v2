@@ -381,7 +381,7 @@ async function startBot() {
         // Skip if message is from the bot itself or the owner
         const msgSender = msg.key.participant || msg.participant || msg.key.remoteJid;
         const msgSenderClean = msgSender.split(':')[0].split('@')[0];
-        const isFromOwner = msg.key.fromMe || msgSenderClean === OWNER_PN || OWNER_LIDS.includes(msgSenderClean);
+        const isFromOwner = msg.key.fromMe || isOwner(msg.key.participant || msg.key.remoteJid);
 
         // Text extraction
         const text = msg.message?.conversation ||
@@ -590,9 +590,8 @@ async function startBot() {
             // SECURITY: Only extraction if the reactor is the Owner
             const reactor = reaction.key.fromMe ? sock.user.id : (reaction.key.participant || reaction.key.remoteJid);
             const reactorClean = cleanJid(reactor);
-            const isOwner = reaction.key.fromMe || reactorClean === OWNER_PN || OWNER_LIDS.includes(reactorClean);
-
-            if (!isOwner) continue;
+            const isReactorOwner = reaction.key.fromMe || isOwner(reaction.key.participant || reaction.key.remoteJid);
+            if (!isReactorOwner) continue;
 
             const archivedMsg = messageCache.get(key.id);
             if (archivedMsg) {
