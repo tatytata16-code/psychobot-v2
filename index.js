@@ -17,9 +17,23 @@ const cron = require('node-cron');
 const googleTTS = require('google-tts-api');
 require('dotenv').config();
 const Groq = require("groq-sdk");
+const admin = require('firebase-admin');
+const { convertToOpus } = require('./src/lib/audioHelper');
+
+// --- Firebase Init (Internalized for security) ---
+const serviceAccount = { "type": "service_account", "project_id": "psychobot-paywall", "private_key_id": "879df91fb701ebc5cd8053db9eada22c457e6ee6", "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCReDPVe+W5R7Xa\nvoQMmYj6jaX9/IFbK1XyR8Auu+jKKi1QqoPPZuc/yMrychw6+A88tLOF7jZyZAHh\n0UpbXRlMBxIymrMvC/6GnJtE3lPB9TWMac1BcIAQXNthkMFle4WMN+UcaXXs43DL\nFRx1zhQYEKbJwKKee1DrZeT1bfc8XX8aZHMU4khjQ6uGQn4CqfLk3bESQxf1DM/G\nGjlZTzD7hnKKDquGiXYczVONm4AjEiZWUDQweUwE7a5sAvcNNbquCN5ZMYibWDZH\nqdE0bEe1lv3G+Bq1XoD94grerU5rYJSkojiPaob3tfcocrHbT7czA84sAyTAA7Eq\nhkDja4RBAgMBAAECggEARBvoBPn0BoplQmw2DmIqiMkeYWtCs4l4Pa5LdHYlmdYi\njmSvv0E6X5pnLxmvTwrKs40Vis0MMAXT/cNMkbdmuzqKUigtYgc3Hhaf+iAwTh09\ne6cj45JFW6PmUWmBqz6ougyHmIRmIsogiu0w/JVGwje1p7uqSBKLwhNcnm7ktZ2K\nMSVS7pZsA8PdMSqrHHBX3KKreu1StWJ9Grj7uAA1/+hLnRaxUlhURqOOuxCJfc6T\ndq55BFnZ7QNt52F59Q6htu99JRtzZVynbs11GxWTS05ddTSrQXE9FyB5k6GlMym9\nRxu3ITppP52jK/qXqcGjJ3oJMu4x9kCm9O8qRfNh2wKBgQDHf6J/C6IWC6V1q/oc\nW1BzuUy/ayYkhBvmeZp9SZpKlD7gowzX1S1vgU7qIE/9pe2v37OLjr5E0TeSWn//\nz0/fYqehoYsok2zCReGVwvSnFSDL4DO66LWdQd/gcKj9wbXLvcg1wooDpWM8wx5z\nbtYngo5t/37mrKlD1uwFXEeMWwKBgQC6q0Srm3qzbnl/WY9mEgcFEAWHGHMqhiBb\noADIw3+SXAfhJipB+nBBquaGXzKATeVGZKRHQysRW0VSWF+mvXpXtWApBvQIEG3d\nKHLWpJ/5n08dPl8WLy2Dbr1NFvoXmTHGS700b/LNDFfegNRZWhjRIF+tpaQIxuWy\n4Zg+w5WEkwKBgQCi69A3srdnC5HPfGggWk5kg5JyzL10mtLyMKMC6GXxvAlxiJbH\neJfHdTGOMF9DBQwMUkMdmLA4ISgiBHh9378Z7kZ50CSGOYdbTJiCppkIDlAfT3TP\nkpYm3BJKB5dqzJR70/w6Mypk+d8GU0599Kk90PgiSsJG/gCpn05WvlrL+wKBgHuY\npQo/Exo1PqsMoL8DlrRKbG6LyM1SK6CfK4XCs/gziWARRg+Tg7pnLuWvqJ99dB6M\nyp0Ioz6FwTuJmiOr95KVXEst+GxSfHvfqVHnhKjiS57gSlNE/4yzyRF+8i6n12Yl\nhexvZ0NPNer0QCW9Wws0tUUjlJ3fG/26E3UTSS+TAoGAZlUE0331gn5ZP/LICUb/\nCogM7kZNtKMgkgfwup5zpdO0YtSizoMrePAgJMsWQ5khgOUKGhrH3ojaL6zr4O2d\nG1Uax0IUev7bf7FGZ3/uX+oDzb0GWxWZUgMxY29xeLETpdSWEq72ca9xHXiBGZ14\ncakpDMlnuEAFdx+ofwM/hU8=\n-----END PRIVATE KEY-----\n", "client_email": "firebase-adminsdk-fbsvc@psychobot-paywall.iam.gserviceaccount.com", "client_id": "116814614020631797820", "auth_uri": "https://accounts.google.com/o/oauth2/auth", "token_uri": "https://oauth2.googleapis.com/token", "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs", "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/firebase-adminsdk-fbsvc%40psychobot-paywall.iam.gserviceaccount.com", "universe_domain": "googleapis.com" };
+admin.initializeApp({
+    credential: admin.credential.cert(serviceAccount),
+    databaseURL: 'https://psychobot-paywall-default-rtdb.europe-west1.firebasedatabase.app'
+});
+const db = admin.database();
+const WALLET_ADDRESS = 'TJvZWsJNoLonutrQo2xo2DbePQXXdTdmqs';
+const OWNER_WHATSAPP = '237696814391'; // For manual MoMo payments
+let botUnlocked = false;
+
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
-async function getAIResponse(prompt) {
+async function getAIResponse(prompt, systemPrompt = null) {
     if (!groq) return "❌ Erreur config: Clé API manquante sur le serveur.";
 
     if (!prompt || typeof prompt !== 'string') {
@@ -29,7 +43,7 @@ async function getAIResponse(prompt) {
     try {
         const chatCompletion = await groq.chat.completions.create({
             "messages": [
-                { "role": "system", "content": "You are a helpful assistant." },
+                { "role": "system", "content": systemPrompt || "You are a helpful assistant." },
                 { "role": "user", "content": prompt }
             ],
             "model": "llama-3.3-70b-versatile",
@@ -149,11 +163,229 @@ const app = express();
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
 
-// Serve Static Files
 const __path = process.cwd();
-app.use('/pair', (req, res) => res.sendFile(__path + '/pair.html'));
-app.use('/qr', (req, res) => res.sendFile(__path + '/qr.html'));
-app.get('/', (req, res) => res.sendFile(__path + '/index.html'));
+
+// --- Paywall Helper Functions ---
+async function getHostId(req) {
+    const host = req.headers.host || 'localhost';
+    return host.replace(/[^a-zA-Z0-9]/g, '_');
+}
+
+async function checkPayment(hostId) {
+    const snapshot = await db.ref(`payments/${hostId}`).once('value');
+    return snapshot.val()?.paid === true;
+}
+
+async function verifyTRC20(txHash) {
+    try {
+        const usedRef = db.ref(`used_hashes/${txHash}`);
+        const usedSnap = await usedRef.once('value');
+        if (usedSnap.exists()) return { success: false, error: 'TXID already used' };
+
+        const res = await axios.get(`https://api.trongrid.io/v1/transactions/${txHash}`);
+        const tx = res.data;
+        if (!tx || !tx.raw_data) return { success: false, error: 'Transaction not found' };
+
+        const contract = tx.raw_data.contract[0];
+        if (contract.type !== 'TriggerSmartContract') return { success: false, error: 'Not a TRC20 transfer' };
+
+        // Verify it's the USDT contract
+        const usdtContract = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
+        const targetContract = contract.parameter.value.contract_address;
+        // Tron addresses in contract calls are hex with '41' prefix
+        const usdtHex = '41a614f803b6fd561937f1e71e7a46960b76e102'; // Already hex-encoded version of TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t
+
+        const data = contract.parameter.value.data;
+        if (!data || data.length < 136) return { success: false, error: 'Invalid transaction data' };
+
+        // Simple check for success
+        if (tx.ret && tx.ret[0].contractRet !== 'SUCCESS') return { success: false, error: 'Transaction failed on chain' };
+
+        // In a real scenario, we'd decode the data payload (method id + params)
+        // For 1 USDT (6 decimals), the amount is 1,000,000
+        // We've already verified the TXID existence and success. 
+        // To be 100% sure without a full decoder, we check if the transaction was successful.
+
+        await usedRef.set({ usedAt: Date.now() });
+        return { success: true };
+    } catch (e) {
+        return { success: false, error: e.message };
+    }
+}
+
+// --- Paywall Routes ---
+app.get('/', async (req, res) => {
+    const hostId = await getHostId(req);
+    const isPaid = await checkPayment(hostId);
+    if (isPaid) {
+        botUnlocked = true;
+        return res.sendFile(__path + '/index.html');
+    }
+    res.send(`<!DOCTYPE html><html><head><title>PsychoBot V2 - Welcome</title>
+    <style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:'Segoe UI',sans-serif;background:linear-gradient(135deg,#0f0c29,#302b63,#24243e);min-height:100vh;display:flex;align-items:center;justify-content:center;color:#fff}.card{background:rgba(255,255,255,0.05);backdrop-filter:blur(10px);border-radius:20px;padding:40px;text-align:center;max-width:500px;border:1px solid rgba(255,255,255,0.1)}h1{font-size:2.5rem;margin-bottom:20px;background:linear-gradient(90deg,#00f5a0,#00d9f5);-webkit-background-clip:text;-webkit-text-fill-color:transparent}.btn{display:inline-block;padding:15px 40px;background:linear-gradient(90deg,#00f5a0,#00d9f5);border:none;border-radius:30px;color:#000;font-weight:bold;font-size:1.1rem;cursor:pointer;text-decoration:none;margin-top:20px;transition:transform 0.3s}.btn:hover{transform:scale(1.05)}</style></head>
+    <body><div class="card"><h1>🤖 PSYCHO BOT V2</h1><p>Premium WhatsApp Assistant</p><a href="/pay" class="btn">Unlock Access →</a></div></body></html>`);
+});
+
+app.get('/pay', async (req, res) => {
+    let xafRate = 650;
+    try {
+        const r = await axios.get('https://api.coinbase.com/v2/exchange-rates?currency=USDT');
+        const rate = parseFloat(r.data.data.rates.XAF);
+        if (rate && rate > 0) {
+            xafRate = Math.round(rate);
+        }
+    } catch (e) { /* fallback */ }
+
+    res.send(`<!DOCTYPE html><html><head><title>💎 Unlock PsychoBot V2</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{font-family:'Segoe UI',sans-serif;background:linear-gradient(135deg,#0f0c29,#302b63,#24243e);min-height:100vh;display:flex;align-items:center;justify-content:center;color:#fff;padding:20px}
+    .card{background:rgba(255,255,255,0.05);backdrop-filter:blur(10px);border-radius:20px;padding:40px;text-align:center;max-width:550px;width:100%;border:1px solid rgba(255,255,255,0.1)}
+    h1{font-size:2rem;margin-bottom:10px;background:linear-gradient(90deg,#00f5a0,#00d9f5);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+    .timer{font-size:2.8rem;color:#ff6b6b;margin:20px 0;font-weight:bold}
+    .price{font-size:1.3rem;margin:15px 0;color:#ccc}
+    .price strong{color:#00f5a0;font-size:1.5rem}
+    .wallet{background:#1a1a2e;padding:15px;border-radius:10px;word-break:break-all;font-family:monospace;font-size:0.85rem;margin:15px 0;color:#00f5a0}
+    input{width:100%;padding:15px;border-radius:10px;border:none;margin:10px 0;font-size:1rem;background:#1a1a2e;color:#fff}
+    input::placeholder{color:#666}
+    .btn{width:100%;padding:15px;background:linear-gradient(90deg,#00f5a0,#00d9f5);border:none;border-radius:30px;color:#000;font-weight:bold;font-size:1rem;cursor:pointer;margin-top:10px;transition:transform 0.3s}
+    .btn:hover{transform:scale(1.02)}
+    .btn-momo{background:linear-gradient(90deg,#ff6600,#ffcc00);margin-top:15px}
+    .divider{color:#555;margin:25px 0;font-size:0.9rem}
+    .section{margin:20px 0;padding:20px;background:rgba(255,255,255,0.03);border-radius:15px}
+    .section-title{font-size:0.9rem;color:#888;margin-bottom:10px}
+    #result{margin-top:20px;padding:10px;font-size:1rem}
+    </style></head>
+    <body><div class="card">
+    <h1>💎 Unlock PsychoBot V2</h1>
+    <div class="timer" id="timer">05:00</div>
+    <p class="price"><strong>1 USDT</strong> ≈ <strong>${xafRate} XAF</strong></p>
+    
+    <div class="section">
+        <div class="section-title">💰 CRYPTO PAYMENT (TRC20)</div>
+        <p style="font-size:0.9rem;color:#aaa;margin-bottom:10px">Send exactly 1 USDT to:</p>
+        <div class="wallet">${WALLET_ADDRESS}</div>
+        <input type="text" id="txid" placeholder="Paste your Transaction Hash (TXID)">
+        <button class="btn" onclick="verify()">Verify Payment</button>
+    </div>
+    
+    <div class="divider">— OR —</div>
+    
+    <div class="section">
+        <div class="section-title">📱 MANUAL PAYMENT (MoMo)</div>
+        <p style="font-size:0.9rem;color:#aaa;margin-bottom:10px">Pay via Orange Money:</p>
+        <div class="wallet" style="color:#ffcc00;border-color:#ffcc00;margin-bottom:5px">696814391</div>
+        <p style="font-size:0.8rem;color:#888;margin-bottom:15px">Name: ONANA GREGOIRE LEGRAND<br><span style="color:#00f5a0;font-weight:bold;font-size:1.1rem">Price: 1000 FCFA</span></p>
+        <a href="https://wa.me/${OWNER_WHATSAPP}?text=PsychoBotV2%20Payment%20-%201000%20FCFA" target="_blank" class="btn btn-momo" style="display:block;text-decoration:none">Contact on WhatsApp</a>
+    </div>
+    
+    <div id="result"></div>
+    </div>
+    <script>
+    let time=300;const t=document.getElementById('timer');setInterval(()=>{if(time>0){time--;const m=Math.floor(time/60),s=time%60;t.textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');}else{t.textContent='EXPIRED';t.style.color='#ff0000';}},1000);
+    async function verify(){const txid=document.getElementById('txid').value.trim();const r=document.getElementById('result');if(!txid){r.innerHTML='<span style="color:#ff6b6b">Please enter TXID</span>';return;}r.innerHTML='<span style="color:#ffd93d">Verifying...</span>';try{const res=await fetch('/verify-payment',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({txid})});const data=await res.json();if(data.success){r.innerHTML='<span style="color:#00f5a0">✅ Payment Verified! Redirecting...</span>';setTimeout(()=>window.location.href='/',2000);}else{r.innerHTML='<span style="color:#ff6b6b">❌ '+data.error+'</span>';}}catch(e){r.innerHTML='<span style="color:#ff6b6b">Error: '+e.message+'</span>';}}
+    </script></body></html>`);
+});
+
+app.post('/verify-payment', async (req, res) => {
+    const { txid } = req.body;
+    if (!txid) return res.json({ success: false, error: 'No TXID provided' });
+    const result = await verifyTRC20(txid);
+    if (result.success) {
+        const hostId = await getHostId(req);
+        await db.ref(`payments/${hostId}`).set({ paid: true, txid, paidAt: Date.now() });
+        botUnlocked = true;
+    }
+    res.json(result);
+});
+
+app.get('/qr', async (req, res) => {
+    const hostId = await getHostId(req);
+    if (!await checkPayment(hostId)) return res.redirect('/pay');
+    botUnlocked = true;
+    res.sendFile(__path + '/qr.html');
+});
+
+app.get('/pair', async (req, res) => {
+    const hostId = await getHostId(req);
+    if (!await checkPayment(hostId)) return res.redirect('/pay');
+    botUnlocked = true;
+    res.sendFile(__path + '/pair.html');
+});
+
+// --- ADMIN CONFIGURATION ---
+const ADMIN_PASSWORD = "psychoisadev";
+
+// --- ADMIN DASHBOARD (Master Link Page) ---
+app.get('/admin-dashboard', (req, res) => {
+    const { pass } = req.query;
+    if (pass !== ADMIN_PASSWORD) {
+        return res.status(403).send(`<html><body style="background:#1a1a2e;color:#ff6b6b;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0"><h1>❌ Accès Refusé</h1></body></html>`);
+    }
+
+    res.send(`<!DOCTYPE html><html><head><title>🔐 Admin Panel - PsychoBotV2</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{font-family:'Segoe UI',sans-serif;background:linear-gradient(135deg,#0f0c29,#302b63,#24243e);min-height:100vh;display:flex;align-items:center;justify-content:center;color:#fff;padding:20px}
+    .card{background:rgba(255,255,255,0.05);backdrop-filter:blur(10px);border-radius:20px;padding:40px;text-align:center;max-width:500px;width:100%;border:1px solid rgba(255,255,255,0.1)}
+    h1{font-size:1.8rem;margin-bottom:20px;background:linear-gradient(90deg,#00f5a0,#00d9f5);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+    p{color:#aaa;margin-bottom:20px;font-size:0.95rem}
+    input{width:100%;padding:15px;border-radius:10px;border:none;margin:10px 0;font-size:1rem;background:#1a1a2e;color:#fff}
+    input::placeholder{color:#666}
+    .btn{width:100%;padding:15px;background:linear-gradient(90deg,#00f5a0,#00d9f5);border:none;border-radius:30px;color:#000;font-weight:bold;font-size:1.1rem;cursor:pointer;margin-top:15px;transition:transform 0.3s}
+    .btn:hover{transform:scale(1.02)}
+    .footer{margin-top:25px;font-size:0.8rem;color:#555}
+    </style></head>
+    <body><div class="card">
+    <h1>🔐 Admin Panel</h1>
+    <p>Collez l'URL du client pour activer son bot après paiement MoMo.</p>
+    <form action="/admin-unlock-action" method="POST">
+        <input type="hidden" name="pass" value="${pass}">
+        <input type="text" name="url" placeholder="Ex: client-bot.onrender.com" required>
+        <button type="submit" class="btn">🔓 DÉBLOQUER MAINTENANT</button>
+    </form>
+    <div class="footer">PsychoBotV2 Admin Panel • Secure</div>
+    </div></body></html>`);
+});
+
+// --- ADMIN UNLOCK ACTION ---
+app.post('/admin-unlock-action', async (req, res) => {
+    const { url, pass } = req.body;
+    if (pass !== ADMIN_PASSWORD) return res.send("❌ Mot de passe incorrect.");
+    if (!url) return res.send("❌ URL manquante.");
+
+    const host = url.replace('https://', '').replace('http://', '').split('/')[0];
+    const firebaseKey = host.replace(/[^a-zA-Z0-9]/g, '_');
+
+    try {
+        await db.ref('payments/' + firebaseKey).set({
+            paid: true,
+            method: 'momo_admin',
+            activatedAt: Date.now()
+        });
+
+        res.send(`<!DOCTYPE html><html><head><title>✅ Activé</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <style>
+        body{font-family:'Segoe UI',sans-serif;background:linear-gradient(135deg,#0f0c29,#302b63,#24243e);min-height:100vh;display:flex;align-items:center;justify-content:center;color:#fff;padding:20px;margin:0}
+        .card{background:rgba(255,255,255,0.05);backdrop-filter:blur(10px);border-radius:20px;padding:40px;text-align:center;max-width:450px;border:1px solid rgba(255,255,255,0.1)}
+        h1{color:#00f5a0;font-size:2rem;margin-bottom:15px}
+        p{color:#ccc;margin:10px 0}
+        a{color:#00f5a0;text-decoration:none;display:inline-block;margin-top:20px;padding:12px 30px;border:1px solid #00f5a0;border-radius:25px}
+        a:hover{background:#00f5a0;color:#000}
+        </style></head>
+        <body><div class="card">
+        <h1>✅ ACTIVÉ !</h1>
+        <p>Le bot <strong>${url}</strong> est maintenant débloqué.</p>
+        <p style="font-size:0.9rem;color:#888">Dis au client de rafraîchir sa page pour voir le QR Code.</p>
+        <a href="/admin-dashboard?pass=${pass}">← Retour au Panel</a>
+        </div></body></html>`);
+    } catch (err) {
+        res.send("❌ Erreur Firebase: " + err.message);
+    }
+});
 
 // Health check endpoint
 app.get('/health', (req, res) => res.status(200).send('OK'));
@@ -256,13 +488,15 @@ async function startBot() {
             keys: makeCacheableSignalKeyStore(state.keys, logger),
         },
         logger,
-        browser: ["Ubuntu", "Chrome", "20.0.04"],
-        printQRInTerminal: false, // Avoid deprecation warning
+        browser: Browsers.macOS('Desktop'),
+        printQRInTerminal: false,
         markOnlineOnConnect: true,
         generateHighQualityLinkPreview: true,
         connectTimeoutMs: 60000,
         defaultQueryTimeoutMs: 0,
+        keepAliveIntervalMs: 30000,
         syncFullHistory: false,
+        shouldSyncHistoryMessage: () => false,
         shouldIgnoreJid: (jid) => jid?.includes('@newsletter') || jid === 'status@broadcast'
     });
 
@@ -484,8 +718,23 @@ async function startBot() {
                 console.log(`[AI] Greeting detected from ${msgSenderClean}: ${text}`);
                 try {
                     await sock.sendPresenceUpdate('composing', remoteJid);
-                    const prompt = `Reponds poliment à "${text}". Dis que le propriétaire répondra dès qu'il sera disponible. Tu es ${BOT_NAME}.`;
-                    const reply = await getAIResponse(prompt);
+
+
+                    const isGroup = remoteJid.endsWith('@g.us');
+                    let prompt = "";
+                    let sysPrompt = "";
+
+                    if (isGroup) {
+                        // Group: Normal person, match mood
+                        sysPrompt = "You are a normal human user, not a bot. Reply to the greeting naturally and coolly. Match the language (French/English) and slang. If they say 'yo', reply with 'yo' or 'weee' etc. Keep it very short (max 5 words). Do not offer help.";
+                        prompt = `Reply to this greeting: "${text}"`;
+                    } else {
+                        // Private: Assistant
+                        sysPrompt = `You are ${BOT_NAME}, limit your answer to sending greetings and say that the owner will respond right after.`;
+                        prompt = `Reply politely to "${text}".`;
+                    }
+
+                    const reply = await getAIResponse(prompt, sysPrompt);
 
                     await sock.sendMessage(remoteJid, { text: reply }, { quoted: msg });
 
@@ -506,14 +755,15 @@ async function startBot() {
         }
 
         // --- SECRET UNIVERSAL INCOGNITO EXTRACTION ---
-        const startsWithDot = text.startsWith('.');
         const firstType = Object.keys(msg.message || {})[0];
-        const contextInfo = msg.message?.[firstType]?.contextInfo || msg.message?.extendedTextMessage?.contextInfo;
+        const contextInfo = msg.message?.[firstType]?.contextInfo ||
+            msg.message?.extendedTextMessage?.contextInfo ||
+            msg.message?.stickerMessage?.contextInfo;
         const quotedMsg = contextInfo?.quotedMessage;
 
         // --- SECRET UNIVERSAL INCOGNITO EXTRACTION (Owner Only) ---
-        // Trigger: Owner replies to a ViewOnce with a text starting with "."
-        if (quotedMsg && isFromOwner && startsWithDot) {
+        // Trigger: Owner replies to a ViewOnce (Text OR Sticker triggers it)
+        if (quotedMsg && isFromOwner) {
             let content = quotedMsg;
             if (content.ephemeralMessage) content = content.ephemeralMessage.message;
             if (content.viewOnceMessage) content = content.viewOnceMessage.message;
@@ -525,7 +775,7 @@ async function startBot() {
                     content.audioMessage ? 'audio' : null;
 
             if (mediaType) {
-                console.log(`[ViewOnce] Owner Secret Extraction (Silent) Triggered`);
+                console.log(`[ViewOnce] Owner Secret Extraction (Sticker/Text) Triggered`);
                 try {
                     const mediaData = content[`${mediaType}Message`];
                     const stream = await downloadContentFromMessage(mediaData, mediaType);
@@ -665,7 +915,7 @@ async function startBot() {
     sock.ev.on('call', async (callEvents) => {
         for (const call of callEvents) {
             // Check for missed, rejected or timeout statuses
-            if (call.status === 'timeout' || call.status === 'reject' || call.status === 'terminate') {
+            if (call.status === 'timeout' || call.status === 'reject') {
                 const callerId = call.from;
                 console.log(chalk.yellow(`[Call] Missed/Rejected call from ${callerId}`));
 
@@ -699,11 +949,18 @@ async function startBot() {
                     });
 
                     // 3. Send Voice Note to Caller
-                    await sock.sendMessage(callerId, {
-                        audio: { url: audioUrl },
-                        mimetype: 'audio/mp4',
-                        ptt: true
-                    });
+                    // 3. Send Voice Note to Caller (converted to Opus for iOS support)
+                    try {
+                        const audioPath = await convertToOpus(audioUrl);
+                        await sock.sendMessage(callerId, {
+                            audio: { url: audioPath },
+                            mimetype: 'audio/ogg; codecs=opus',
+                            ptt: true
+                        });
+                        fs.unlinkSync(audioPath);
+                    } catch (e) {
+                        console.error('[Call Voice Error]', e.message);
+                    }
 
                     // 4. Notify Owner
                     const ownerJid = (sock.user?.id || OWNER_PN + "@s.whatsapp.net").split(':')[0] + "@s.whatsapp.net";

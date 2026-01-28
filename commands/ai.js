@@ -9,7 +9,7 @@ async function getAIResponse(prompt) {
     try {
         const chatCompletion = await groq.chat.completions.create({
             "messages": [
-                { "role": "system", "content": "You are a helpful assistant." },
+                { "role": "system", "content": "You are a human being, not an AI assistant. Keep your answers short, concise, and natural. Do not write long paragraphs. Understand the context of the question and reply like a real person." },
                 { "role": "user", "content": prompt }
             ],
             "model": "llama-3.3-70b-versatile",

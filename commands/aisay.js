@@ -1,4 +1,6 @@
 const Groq = require("groq-sdk");
+const { convertToOpus } = require('../src/lib/audioHelper');
+const fs = require('fs');
 require('dotenv').config();
 
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
@@ -39,11 +41,20 @@ module.exports = {
             const encoded = encodeURIComponent(reply.substring(0, 500));
             const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encoded}&tl=fr&client=tw-ob`;
 
-            await sock.sendMessage(msg.key.remoteJid, {
-                audio: { url: ttsUrl },
-                mimetype: 'audio/mp4',
-                ptt: true
-            }, { quoted: msg });
+            try {
+                const audioPath = await convertToOpus(ttsUrl);
+
+                await sock.sendMessage(msg.key.remoteJid, {
+                    audio: { url: audioPath },
+                    mimetype: 'audio/ogg; codecs=opus',
+                    ptt: true
+                }, { quoted: msg });
+
+                fs.unlinkSync(audioPath);
+            } catch (e) {
+                console.error("Audio Convert Error:", e);
+                await replyWithTag(sock, msg.key.remoteJid, msg, "❌ Erreur conversion audio.");
+            }
 
         } catch (error) {
             console.error(error);
