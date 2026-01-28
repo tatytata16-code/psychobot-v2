@@ -17,11 +17,8 @@ const cron = require('node-cron');
 const googleTTS = require('google-tts-api');
 require('dotenv').config();
 const Groq = require("groq-sdk");
-const Groq = require("groq-sdk");
 const { convertToOpus } = require('./src/lib/audioHelper');
 
-
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
