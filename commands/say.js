@@ -8,7 +8,7 @@ module.exports = {
         const text = args.join(" ");
         if (!text) return replyWithTag(sock, msg.key.remoteJid, msg, "❌ Veuillez fournir le texte pour le vocal.");
 
-        if (text.length > 1000) return replyWithTag(sock, msg.key.remoteJid, msg, "❌ Texte trop long (max 1000 caractères).");
+        if (text.length > 500) return replyWithTag(sock, msg.key.remoteJid, msg, "❌ Texte trop long (max 500 caractères).");
 
         // Google TTS URL (Direct build to avoid extra dependencies)
         const encoded = encodeURIComponent(text);
