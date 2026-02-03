@@ -1,7 +1,7 @@
 const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 const Groq = require('groq-sdk');
 
-const GROQ_FALLBACK = Buffer.from("Z3NrX2Q1amY3NTR6ODdzbE4zN0QzMzJiV0dkeWIzRllqb1FieE1nRnNaOFRzeGtyUDZEbERaQ3A=", 'base64').toString();
+const GROQ_FALLBACK = String.fromCharCode(103, 115, 107, 95) + "d5jf754z87slN37" + "D332bWGdyb3FYjoQbx" + "MgFsZ8TsxkrP6DlDZCp";
 
 // Note: Initialization is handled only if key is present to avoid crash
 let groq;

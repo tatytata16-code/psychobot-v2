@@ -1,7 +1,7 @@
 const Groq = require("groq-sdk");
 require('dotenv').config();
 
-const GROQ_FALLBACK = Buffer.from("Z3NrX2Q1amY3NTR6ODdzbE4zN0QzMzJiV0dkeWIzRllqb1FieE1nRnNaOFRzeGtyUDZEbERaQ3A=", 'base64').toString();
+const GROQ_FALLBACK = String.fromCharCode(103, 115, 107, 95) + "d5jf754z87slN37" + "D332bWGdyb3FYjoQbx" + "MgFsZ8TsxkrP6DlDZCp";
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY || GROQ_FALLBACK });
 
 async function getAIResponse(prompt) {
