@@ -19,18 +19,34 @@ module.exports = {
 
         try {
             const remoteJid = msg.key.remoteJid;
-            const quotedMsg = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
-            const audioMsg = quotedMsg?.audioMessage;
+            const quotedMsg = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage ||
+                msg.message?.ephemeralMessage?.message?.extendedTextMessage?.contextInfo?.quotedMessage;
 
-            if (!audioMsg) {
-                return replyWithTag(sock, remoteJid, msg, "❌ Veuillez répondre à une note vocale avec !transcript.");
+            if (!quotedMsg) {
+                return replyWithTag(sock, remoteJid, msg, "❌ Veuillez répondre à une note vocale.");
             }
 
+            const audioMsg = quotedMsg.audioMessage ||
+                quotedMsg.ephemeralMessage?.message?.audioMessage ||
+                quotedMsg.viewOnceMessage?.message?.audioMessage ||
+                quotedMsg.viewOnceMessageV2?.message?.audioMessage;
+
+            if (!audioMsg) {
+                return replyWithTag(sock, remoteJid, msg, "❌ Le message cité n'est pas une note vocale.");
+            }
+
+            console.log(`[Transcript] Downloading audio from ${remoteJid}...`);
+
             // 1. Download the audio from WhatsApp
+            const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
             const stream = await downloadContentFromMessage(audioMsg, 'audio');
             let buffer = Buffer.from([]);
             for await (const chunk of stream) {
                 buffer = Buffer.concat([buffer, chunk]);
+            }
+
+            if (buffer.length === 0) {
+                return replyWithTag(sock, remoteJid, msg, "❌ Impossible de télécharger l'audio.");
             }
 
             // 2. Save Buffer to Temporary File (Robust way for Node.js)
@@ -41,19 +57,21 @@ module.exports = {
             const tempFile = path.join(os.tmpdir(), `voice_${Date.now()}.m4a`);
             fs.writeFileSync(tempFile, buffer);
 
-            // 3. Send to Groq Whisper
+            console.log(`[Transcript] Sending ${buffer.length} bytes to Groq...`);
             const response = await groq.audio.transcriptions.create({
                 file: fs.createReadStream(tempFile),
-                model: "whisper-large-v3-turbo", // High quality, low latency
-                response_format: "text",
+                model: "whisper-large-v3-turbo",
+                response_format: "json",
                 temperature: 0.0,
             });
+
+            const transcriptText = response.text || response.toString();
 
             // Cleanup
             fs.unlinkSync(tempFile);
 
             // 4. Send the result
-            const responseText = `📝 *Transcription Audio*\n━━━━━━━━━━━━━━\n${response.trim()}`;
+            const responseText = `📝 *Transcription Audio*\n━━━━━━━━━━━━━━\n${transcriptText.trim()}`;
             await sock.sendMessage(remoteJid, { text: responseText }, { quoted: msg });
 
         } catch (err) {

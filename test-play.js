@@ -47,9 +47,18 @@ async function testDownload() {
 
         const outputTemplate = path.join(TEMP_DIR, `test_audio_${Date.now()}.%(ext)s`);
 
+        // Check for cookies.txt (same as play.js)
+        const cookiesPath = path.join(__dirname, 'cookies.txt');
+        let cookieArg = "";
+        if (fs.existsSync(cookiesPath)) {
+            console.log("✅ Found cookies.txt - Using authenticated session");
+            cookieArg = `--cookies "${cookiesPath}"`;
+        } else {
+            console.log("⚠️  No cookies.txt found - Using unauthenticated session");
+        }
+
         // Exact command from play.js
-        // Command: Use iOS client as it is currently less restricted than Android
-        const cmd = `"${ytPath}" -f "best" -x --audio-format m4a --ffmpeg-location "${ffmpegPath}" --extractor-args "youtube:player_client=android" -o "${outputTemplate}" "${VIDEO_URL}" --no-playlist --no-warnings --no-check-certificate --add-header "referer:youtube.com"`;
+        const cmd = `"${ytPath}" -f "bestaudio/best" -x --audio-format m4a --ffmpeg-location "${ffmpegPath}" --extractor-args "youtube:player_client=android" ${cookieArg} -o "${outputTemplate}" "${VIDEO_URL}" --no-playlist --no-warnings --no-check-certificate --add-header "referer:youtube.com"`;
 
         console.log(`\nExecuting Command:\n${cmd}\n`);
         console.log("Downloading...");
