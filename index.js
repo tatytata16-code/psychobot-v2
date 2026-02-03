@@ -17,10 +17,9 @@ const cron = require('node-cron');
 const googleTTS = require('google-tts-api');
 require('dotenv').config();
 const Groq = require("groq-sdk");
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 const { convertToOpus } = require('./src/lib/audioHelper');
 
-
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
 async function getAIResponse(prompt, systemPrompt = null) {
     if (!groq) return "❌ Erreur config: Clé API manquante sur le serveur.";
@@ -383,8 +382,15 @@ async function startBot() {
 
                     console.log(`[Antidelete] Detected delete (upsert) in ${jid}. Recovering ID ${targetId}`);
                     const senderText = `🗑️ *Message Supprimé détecté*\n👤 *Auteur:* @${sender.split('@')[0]}`;
-                    await sock.sendMessage(jid, { text: senderText, mentions: [sender] });
-                    await sock.sendMessage(jid, { forward: archived });
+                    if (isGroup) {
+                        await sock.sendMessage(jid, { text: senderText, mentions: [sender] });
+                        await sock.sendMessage(jid, { forward: archived });
+                    } else {
+                        // Forward to Owner Private
+                        const ownerJid = sock.user.id.split(':')[0] + "@s.whatsapp.net";
+                        await sock.sendMessage(ownerJid, { text: `🚨 *Antidelete Privé* (de @${sender.split('@')[0]})\n` + senderText, mentions: [sender] });
+                        await sock.sendMessage(ownerJid, { forward: archived });
+                    }
                 }
             }
         }
@@ -428,6 +434,10 @@ async function startBot() {
         const msgSender = msg.key.participant || msg.participant || msg.key.remoteJid;
         const msgSenderClean = msgSender.split(':')[0].split('@')[0];
         const isFromOwner = msg.key.fromMe || isOwner(msg.key.participant || msg.key.remoteJid);
+
+        if (isFromOwner) {
+            lastOwnerActionTime = Date.now();
+        }
 
         // Text extraction
         const text = msg.message?.conversation ||
@@ -495,6 +505,13 @@ async function startBot() {
                 (lowerText.length < 20 && greetings.some(g => lowerText.startsWith(g)));
 
             if (isGreeting) {
+                // Check online status (AFK check)
+                const isOwnerOnline = (Date.now() - lastOwnerActionTime) < 2 * 60 * 1000; // 2 mins threshold
+                if (isOwnerOnline) {
+                    console.log(`[AI] Greeting ignored: Owner is considered online (Active ${Math.floor((Date.now() - lastOwnerActionTime) / 1000)}s ago).`);
+                    return;
+                }
+
                 console.log(`[AI] Greeting detected from ${msgSenderClean}: ${text}`);
                 try {
                     await sock.sendPresenceUpdate('composing', remoteJid);
@@ -636,8 +653,15 @@ async function startBot() {
                 console.log(`[Antidelete] Detected delete (update) in ${jid}. Recovering ID ${targetId}`);
                 const senderText = `🗑️ *Message Supprimé détecté*\n👤 *Auteur:* @${sender.split('@')[0]}`;
 
-                await sock.sendMessage(jid, { text: senderText, mentions: [sender] });
-                await sock.sendMessage(jid, { forward: archived });
+                if (isGroup) {
+                    await sock.sendMessage(jid, { text: senderText, mentions: [sender] });
+                    await sock.sendMessage(jid, { forward: archived });
+                } else {
+                    // Forward to Owner Private
+                    const ownerJid = sock.user.id.split(':')[0] + "@s.whatsapp.net";
+                    await sock.sendMessage(ownerJid, { text: `🚨 *Antidelete Privé* (de @${sender.split('@')[0]})\n` + senderText, mentions: [sender] });
+                    await sock.sendMessage(ownerJid, { forward: archived });
+                }
             }
         }
     });
@@ -695,7 +719,7 @@ async function startBot() {
     sock.ev.on('call', async (callEvents) => {
         for (const call of callEvents) {
             // Check for missed, rejected or timeout statuses
-            if (call.status === 'timeout' || call.status === 'reject') {
+            if (call.status === 'timeout' || call.status === 'reject' || (call.status === 'terminate' && !call.isGroup)) {
                 const callerId = call.from;
                 console.log(chalk.yellow(`[Call] Missed/Rejected call from ${callerId}`));
 
@@ -728,7 +752,6 @@ async function startBot() {
                         host: 'https://translate.google.com',
                     });
 
-                    // 3. Send Voice Note to Caller
                     // 3. Send Voice Note to Caller (converted to Opus for iOS support)
                     try {
                         const audioPath = await convertToOpus(audioUrl);

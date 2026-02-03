@@ -74,8 +74,10 @@ module.exports = {
             // Output template defines extension automatically
             const outputTemplate = path.join(tempDir, fileName) + ".%(ext)s";
 
-            // Command: Direct download of AAC/m4a stream (no re-encoding = fast)
-            const cmd = `"${ytPath}" -f "bestaudio[ext=m4a]/bestaudio" --ffmpeg-location "${ffmpegPath}" -o "${outputTemplate}" "${url}" --no-playlist --no-warnings`;
+            // Command: Use Android client to minimize "Sign in" errors
+            // We pass broad User-Agent and specific extractor args
+            const ua = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
+            const cmd = `"${ytPath}" -f "bestaudio[ext=m4a]/bestaudio" --ffmpeg-location "${ffmpegPath}" --extractor-args "youtube:player_client=android" --user-agent "${ua}" -o "${outputTemplate}" "${url}" --no-playlist --no-warnings --no-check-certificate`;
 
             await execAsync(cmd, { timeout: 300000 });
 
