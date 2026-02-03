@@ -74,10 +74,8 @@ module.exports = {
             // Output template defines extension automatically
             const outputTemplate = path.join(tempDir, fileName) + ".%(ext)s";
 
-            // Command: Use Android client to minimize "Sign in" errors
-            // We pass broad User-Agent and specific extractor args
-            const ua = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
-            const cmd = `"${ytPath}" -f "bestaudio[ext=m4a]/bestaudio" --ffmpeg-location "${ffmpegPath}" --extractor-args "youtube:player_client=android" --user-agent "${ua}" -o "${outputTemplate}" "${url}" --no-playlist --no-warnings --no-check-certificate`;
+            // Command: Use iOS client as it is currently less restricted than Android
+            const cmd = `"${ytPath}" -f "bestaudio[ext=m4a]/bestaudio" --ffmpeg-location "${ffmpegPath}" --extractor-args "youtube:player_client=ios" -o "${outputTemplate}" "${url}" --no-playlist --no-warnings --no-check-certificate --add-header "referer:youtube.com"`;
 
             await execAsync(cmd, { timeout: 300000 });
 
