@@ -74,13 +74,13 @@ module.exports = {
             // Output template defines extension automatically
             const outputTemplate = path.join(tempDir, fileName) + ".%(ext)s";
 
-            // Command: Use iOS client as it is currently less restricted than Android
-            const cmd = `"${ytPath}" -f "bestaudio[ext=m4a]/bestaudio" --ffmpeg-location "${ffmpegPath}" --extractor-args "youtube:player_client=ios" -o "${outputTemplate}" "${url}" --no-playlist --no-warnings --no-check-certificate --add-header "referer:youtube.com"`;
+            // Command: Use Android client with fallback to video+convert (verified working)
+            const cmd = `"${ytPath}" -f "bestaudio/best" -x --audio-format m4a --ffmpeg-location "${ffmpegPath}" --extractor-args "youtube:player_client=android" -o "${outputTemplate}" "${url}" --no-playlist --no-warnings --no-check-certificate --add-header "referer:youtube.com"`;
 
             await execAsync(cmd, { timeout: 300000 });
 
-            // Find the generated file (could be .m4a, .webm, etc.)
-            const files = fs.readdirSync(tempDir).filter(f => f.startsWith(fileName));
+            // Find the generated file (could be .m4a)
+            const files = fs.readdirSync(tempDir).filter(f => f.startsWith(fileName) && f.endsWith('.m4a'));
             if (files.length === 0) throw new Error("Fichier audio non généré.");
 
             const downloadedFile = path.join(tempDir, files[0]);
