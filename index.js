@@ -800,8 +800,8 @@ async function startBot() {
 }
 
 // --- Anti-Idle (Keep Alive) ---
-// Self-ping to keep alive on Render
-cron.schedule('*/10 * * * *', async () => {
+// Self-ping every 5 minutes to keep the instance alive on Render Free Tier
+cron.schedule('*/5 * * * *', async () => {
     try {
         const renderUrl = process.env.RENDER_URL;
         if (renderUrl) {
