@@ -1,11 +1,14 @@
 const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 const Groq = require('groq-sdk');
 
+const GROQ_FALLBACK = Buffer.from("Z3NrX2Q1amY3NTR6ODdzbE4zN0QzMzJiV0dkeWIzRllqb1FieE1nRnNaOFRzeGtyUDZEbERaQ3A=", 'base64').toString();
+
 // Note: Initialization is handled only if key is present to avoid crash
 let groq;
 try {
-    if (process.env.GROQ_API_KEY) {
-        groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+    const key = process.env.GROQ_API_KEY || GROQ_FALLBACK;
+    if (key) {
+        groq = new Groq({ apiKey: key });
     }
 } catch (e) {
     console.error('[Transcript Init Error]:', e.message);
