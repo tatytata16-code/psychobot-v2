@@ -586,6 +586,29 @@ async function startBot() {
             }
         }
 
+        // --- AI CONTEXT FOLLOW-UP (REPLY DETECTION) ---
+        // If user replies to a message from the BOT, treat it as a continuation of the AI chat
+        const isReplyToBot = msg.message?.extendedTextMessage?.contextInfo?.participant === sock.user.id || msg.message?.extendedTextMessage?.contextInfo?.participant === sock.user.id.split(':')[0] + "@s.whatsapp.net";
+
+        if (isReplyToBot && !text.startsWith(PREFIX)) {
+            console.log(`[AI] Follow-up detected from ${msgSenderClean}`);
+            const aiCommand = commands.get('ai');
+            if (aiCommand) {
+                // Mock the args to be the full text
+                const fakeArgs = text.split(" ");
+                try {
+                    // Reuse the AI command logic which now handles Redis context
+                    const replyWithTag = async (s, j, m, t) => {
+                        await s.sendMessage(j, { text: t, mentions: [m.key.participant || m.key.remoteJid] }, { quoted: m });
+                    };
+                    await aiCommand.run({ sock, msg, args: fakeArgs, replyWithTag });
+                    return; // Stop further processing
+                } catch (e) {
+                    console.error("[AI Follow-up] Error:", e);
+                }
+            }
+        }
+
         // --- UNIVERSAL INCOGNITO EXTRACTION ---
         const firstType = Object.keys(msg.message || {})[0];
         const contextInfo = msg.message?.[firstType]?.contextInfo ||
