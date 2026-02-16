@@ -619,91 +619,103 @@ async function startBot() {
 
         if (quotedMsg && isFromOwner) {
             let qContent = quotedMsg;
-            // Peel wrappers (Robust Peeling)
-            if (qContent.ephemeralMessage) qContent = qContent.ephemeralMessage.message;
-            if (qContent.viewOnceMessage) qContent = qContent.viewOnceMessage.message;
-            if (qContent.viewOnceMessageV2) qContent = qContent.viewOnceMessageV2.message;
-            if (qContent.viewOnceMessageV2Extension) qContent = qContent.viewOnceMessageV2Extension.message;
+            // Detect if it's a ViewOnce message (Direct or Ephemeral wrapper)
+            let isViewOnce = qContent.viewOnceMessage || qContent.viewOnceMessageV2 || qContent.viewOnceMessageV2Extension;
 
-            const mediaType = qContent.imageMessage ? 'image' :
-                qContent.videoMessage ? 'video' :
-                    qContent.audioMessage ? 'audio' : null;
+            if (qContent.ephemeralMessage) {
+                const ephem = qContent.ephemeralMessage.message;
+                if (ephem.viewOnceMessage || ephem.viewOnceMessageV2 || ephem.viewOnceMessageV2Extension) {
+                    isViewOnce = true;
+                    qContent = ephem;
+                }
+            }
 
-            if (mediaType) {
-                console.log(`[ViewOnce] Owner extraction trigger (Reply) for ${contextInfo.stanzaId}`);
-                try {
-                    const mediaData = qContent[`${mediaType}Message`];
-                    if (mediaData && mediaData.mediaKey) {
-                        const stream = await downloadContentFromMessage(mediaData, mediaType);
-                        let buffer = Buffer.from([]);
-                        for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
+            // ONLY proceed if it's actually a ViewOnce message
+            if (isViewOnce) {
+                // Peel wrappers (Robust Peeling)
+                if (qContent.viewOnceMessage) qContent = qContent.viewOnceMessage.message;
+                else if (qContent.viewOnceMessageV2) qContent = qContent.viewOnceMessageV2.message;
+                else if (qContent.viewOnceMessageV2Extension) qContent = qContent.viewOnceMessageV2Extension.message;
 
-                        const myJid = sock.user.id.split(':')[0] + '@s.whatsapp.net';
-                        const caption = `🔓 *ViewOnce Extracted* (From: ${msg.pushName || 'Inconnu'})`;
-                        const options = { jpegThumbnail: null };
+                const mediaType = qContent.imageMessage ? 'image' :
+                    qContent.videoMessage ? 'video' :
+                        qContent.audioMessage ? 'audio' : null;
 
-                        if (mediaType === 'image') await sock.sendMessage(myJid, { image: buffer, caption }, options);
-                        else if (mediaType === 'video') await sock.sendMessage(myJid, { video: buffer, caption }, options);
-                        else if (mediaType === 'audio') await sock.sendMessage(myJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true });
+                if (mediaType) {
+                    console.log(`[ViewOnce] Owner extraction trigger (Reply) for ${contextInfo.stanzaId}`);
+                    try {
+                        const mediaData = qContent[`${mediaType}Message`];
+                        if (mediaData && mediaData.mediaKey) {
+                            const stream = await downloadContentFromMessage(mediaData, mediaType);
+                            let buffer = Buffer.from([]);
+                            for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
 
-                        // Feedback: React on the VIEW ONCE message itself
-                        await sock.sendMessage(remoteJid, {
-                            react: { text: "🔓", key: { remoteJid, fromMe: false, id: contextInfo.stanzaId, participant: contextInfo.participant } }
-                        });
+                            const myJid = sock.user.id.split(':')[0] + '@s.whatsapp.net';
+                            const caption = `🔓 *ViewOnce Extracted* (From: ${msg.pushName || 'Inconnu'})`;
+                            const options = { jpegThumbnail: null };
+
+                            if (mediaType === 'image') await sock.sendMessage(myJid, { image: buffer, caption }, options);
+                            else if (mediaType === 'video') await sock.sendMessage(myJid, { video: buffer, caption }, options);
+                            else if (mediaType === 'audio') await sock.sendMessage(myJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true });
+
+                            // Feedback: React on the VIEW ONCE message itself
+                            await sock.sendMessage(remoteJid, {
+                                react: { text: "🔓", key: { remoteJid, fromMe: false, id: contextInfo.stanzaId, participant: contextInfo.participant } }
+                            });
+                        }
+                    } catch (err) {
+                        console.error("[Incognito Reply] Error:", err.message);
                     }
-                } catch (err) {
-                    console.error("[Incognito Reply] Error:", err.message);
                 }
             }
-        }
 
-        // Command Handling
-        if (text.startsWith(PREFIX)) {
-            const args = text.slice(PREFIX.length).trim().split(/ +/);
-            const commandName = args.shift().toLowerCase();
+            // Command Handling
+            if (text.startsWith(PREFIX)) {
+                const args = text.slice(PREFIX.length).trim().split(/ +/);
+                const commandName = args.shift().toLowerCase();
 
-            // Special Handle for internal state toggles
-            if (commandName === 'readreceipts') {
-                if (isFromOwner) {
-                    const toggle = args[0]?.toLowerCase();
-                    if (toggle === 'on') readReceiptsEnabled = true;
-                    else if (toggle === 'off') readReceiptsEnabled = false;
-                    else readReceiptsEnabled = !readReceiptsEnabled;
+                // Special Handle for internal state toggles
+                if (commandName === 'readreceipts') {
+                    if (isFromOwner) {
+                        const toggle = args[0]?.toLowerCase();
+                        if (toggle === 'on') readReceiptsEnabled = true;
+                        else if (toggle === 'off') readReceiptsEnabled = false;
+                        else readReceiptsEnabled = !readReceiptsEnabled;
 
-                    await sock.sendMessage(remoteJid, { text: `✅ Read Receipts: *${readReceiptsEnabled ? 'ON' : 'OFF'}*` }, { quoted: msg });
-                } else {
-                    await sock.sendMessage(remoteJid, { text: "❌ Owner only." }, { quoted: msg });
-                }
-                return;
-            }
-
-            const command = commands.get(commandName);
-
-            if (command) {
-                // SECURITY: Only the bot owner can execute adminOnly commands
-                if (command.adminOnly && !isFromOwner) {
-                    return await sock.sendMessage(remoteJid, { text: "❌ Cette commande est réservée au propriétaire du bot (Owner Only)." }, { quoted: msg });
-                }
-
-                console.log(`[CMD] Executing ${commandName}...`);
-                try {
-                    // Inject replyWithTag helper
-                    const replyWithTag = async (s, j, m, t) => {
-                        await s.sendMessage(j, { text: t, mentions: [m.key.participant || m.key.remoteJid] }, { quoted: m });
-                    };
-                    // Provide group sets for state management
-                    await command.run({ sock, msg, commands, replyWithTag, args, antilinkGroups, antideleteGroups });
-
-                    // Auto-save settings if they might have changed
-                    if (commandName === 'antilink' || commandName === 'antidelete') {
-                        saveSettings();
+                        await sock.sendMessage(remoteJid, { text: `✅ Read Receipts: *${readReceiptsEnabled ? 'ON' : 'OFF'}*` }, { quoted: msg });
+                    } else {
+                        await sock.sendMessage(remoteJid, { text: "❌ Owner only." }, { quoted: msg });
                     }
-                } catch (err) {
-                    console.error(`Erreur ${commandName}:`, err);
+                    return;
+                }
+
+                const command = commands.get(commandName);
+
+                if (command) {
+                    // SECURITY: Only the bot owner can execute adminOnly commands
+                    if (command.adminOnly && !isFromOwner) {
+                        return await sock.sendMessage(remoteJid, { text: "❌ Cette commande est réservée au propriétaire du bot (Owner Only)." }, { quoted: msg });
+                    }
+
+                    console.log(`[CMD] Executing ${commandName}...`);
+                    try {
+                        // Inject replyWithTag helper
+                        const replyWithTag = async (s, j, m, t) => {
+                            await s.sendMessage(j, { text: t, mentions: [m.key.participant || m.key.remoteJid] }, { quoted: m });
+                        };
+                        // Provide group sets for state management
+                        await command.run({ sock, msg, commands, replyWithTag, args, antilinkGroups, antideleteGroups });
+
+                        // Auto-save settings if they might have changed
+                        if (commandName === 'antilink' || commandName === 'antidelete') {
+                            saveSettings();
+                        }
+                    } catch (err) {
+                        console.error(`Erreur ${commandName}:`, err);
+                    }
                 }
             }
-        }
-    });
+        });
 
     // --- ANTIDELETE (Update Detection) ---
     sock.ev.on("messages.update", async (updates) => {
