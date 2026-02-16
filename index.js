@@ -35,7 +35,7 @@ async function getAIResponse(prompt, systemPrompt = null) {
                 { "role": "system", "content": systemPrompt || "You are a helpful assistant." },
                 { "role": "user", "content": prompt }
             ],
-            "model": "llama-3.3-70b-versatile",
+            "model": "llama-3.1-8b-instant",
             "temperature": 0.7,
             "max_tokens": 1024,
             "top_p": 1,
@@ -44,9 +44,9 @@ async function getAIResponse(prompt, systemPrompt = null) {
 
         return chatCompletion.choices[0].message.content.trim();
     } catch (error) {
-        console.error('[Groq Error]:', error.message);
-        if (error.status === 429) return "⏳ Too many requests. Please try again later.";
-        return "Sorry, I'm having trouble connecting to the AI right now.";
+        console.error(`[Groq Index Error] Detail:`, error.response?.data || error.message);
+        if (error.status === 429) return "⏳ Limite de requêtes atteinte. Réessayez plus tard.";
+        return "Désolé, j'ai une petite erreur de connexion. Je reviens vite !";
     }
 }
 
@@ -382,6 +382,10 @@ async function startBot() {
             isStarting = false;
             lastConnectedAt = Date.now();
             console.log(chalk.green.bold("\n✅ PSYCHOBOT ONLINE AND CONNECTED !"));
+            console.log(chalk.cyan(`🤖 Bot Name: ${sock.user.name || BOT_NAME}`));
+            console.log(chalk.cyan(`🆔 Bot JID : ${sock.user.id}`));
+            if (sock.user.lid) console.log(chalk.cyan(`🆔 Bot LID : ${sock.user.lid}`));
+            console.log(chalk.cyan(`👑 Owner   : ${OWNER_PN}\n`));
 
             const user = sock.user.id.split(':')[0];
             broadcast({ type: 'connected', user });
@@ -461,22 +465,97 @@ async function startBot() {
         if (processedMessages.size > 500) processedMessages.clear(); // Simple GC
 
         const remoteJid = msg.key.remoteJid;
-
-        // AI Auto-Reply for Greetings (No Prefix)
-        // Skip if message is from the bot itself or the owner
         const msgSender = msg.key.participant || msg.participant || msg.key.remoteJid;
         const msgSenderClean = msgSender.split(':')[0].split('@')[0];
-        const isFromOwner = msg.key.fromMe || isOwner(msg.key.participant || msg.key.remoteJid);
+        const isFromOwner = msg.key.fromMe || isOwner(msgSender);
 
         if (isFromOwner) {
             lastOwnerActionTime = Date.now();
         }
 
+        // --- Standardized Context & Quoted Message Extraction ---
+        // We look for contextInfo in multiple possible locations
+        const firstType = Object.keys(msg.message || {})[0];
+        const ctxInfo = msg.message?.[firstType]?.contextInfo ||
+            msg.message?.extendedTextMessage?.contextInfo ||
+            msg.message?.stickerMessage?.contextInfo ||
+            msg.message?.imageMessage?.contextInfo ||
+            msg.message?.videoMessage?.contextInfo;
+
+        const quotedMsg = ctxInfo?.quotedMessage;
+
+        // --- UNIVERSAL INCOGNITO EXTRACTION (VIEW ONCE) ---
+        // Trigger: Owner REPLIES to a ViewOnce message
         // Text extraction
         const text = msg.message?.conversation ||
             msg.message?.extendedTextMessage?.text ||
             msg.message?.imageMessage?.caption ||
             msg.message?.videoMessage?.caption || "";
+
+        // Trigger: Owner REPLIES to a ViewOnce message with specific keys (dot or emoji)
+        const isEmoji = /(\u00a9|\u00ae|[\u2000-\u3300]|\ud83c[\ud000-\udfff]|\ud83d[\ud000-\udfff]|\ud83e[\ud000-\udfff])/.test(text);
+        const isTrigger = text.trim().startsWith('.') || isEmoji;
+
+        if (quotedMsg && isFromOwner && isTrigger) {
+            let qContent = quotedMsg;
+            // 1. Peel Ephemeral
+            if (qContent.ephemeralMessage) qContent = qContent.ephemeralMessage.message;
+
+            // 2. Identify ViewOnce (Direct Stub)
+            const isVOStub = qContent.viewOnceMessage || qContent.viewOnceMessageV2 || qContent.viewOnceMessageV2Extension;
+
+            // 3. Get from Cache (Fallback/Full Data)
+            const cached = ctxInfo.stanzaId ? messageCache.get(ctxInfo.stanzaId) : null;
+            let finalContent = null;
+            let pushNameStr = msg.pushName || 'Inconnu';
+
+            if (isVOStub) {
+                // Use stub if valid
+                if (qContent.viewOnceMessage) finalContent = qContent.viewOnceMessage.message;
+                else if (qContent.viewOnceMessageV2) finalContent = qContent.viewOnceMessageV2.message;
+                else if (qContent.viewOnceMessageV2Extension) finalContent = qContent.viewOnceMessageV2Extension.message;
+            } else if (cached) {
+                // Try cache if stub doesn't look like VO (sometimes Baileys hides it in stubs)
+                let cMsg = cached.message;
+                if (cMsg.ephemeralMessage) cMsg = cMsg.ephemeralMessage.message;
+                const cVO = cMsg.viewOnceMessage || cMsg.viewOnceMessageV2 || cMsg.viewOnceMessageV2Extension;
+                if (cVO) {
+                    finalContent = cVO.message;
+                    pushNameStr = cached.pushName || pushNameStr;
+                    console.log(chalk.gray(`[ViewOnce] Using cached version for ${ctxInfo.stanzaId}`));
+                }
+            }
+
+            if (finalContent) {
+                const mediaTypeKey = Object.keys(finalContent).find(k => k.includes('Message'));
+                if (mediaTypeKey) {
+                    console.log(chalk.green(`[ViewOnce] 🔓 Extraction triggered by Owner reply (Trigger: ${text}) to ${ctxInfo.stanzaId}`));
+                    try {
+                        const type = mediaTypeKey.replace('Message', '');
+                        const mediaData = finalContent[mediaTypeKey];
+
+                        const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
+                        const stream = await downloadContentFromMessage(mediaData, type);
+                        let buffer = Buffer.from([]);
+                        for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
+
+                        const myPrivateJid = sock.user.id.split(':')[0] + '@s.whatsapp.net';
+                        const caption = `🔓 *ViewOnce Extracted*\n👤 *Source:* ${pushNameStr}\n📂 *Type:* ${type}`;
+
+                        if (type === 'image') await sock.sendMessage(myPrivateJid, { image: buffer, caption });
+                        else if (type === 'video') await sock.sendMessage(myPrivateJid, { video: buffer, caption });
+                        else if (type === 'audio') await sock.sendMessage(myPrivateJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true });
+
+                        console.log(chalk.green(`[ViewOnce] ✅ Successfully sent to ${myPrivateJid}`));
+                        // Feedback on the original chat
+                        await sock.sendMessage(remoteJid, { react: { text: "🔓", key: msg.key } });
+                    } catch (err) {
+                        console.error(chalk.red("[ViewOnce Error]:"), err.message);
+                    }
+                }
+            }
+        }
+
 
         console.log(`[MSG] From ${remoteJid} (${msg.pushName}): ${text.substring(0, 50)}`);
 
@@ -508,12 +587,14 @@ async function startBot() {
 
         // Cache ViewOnce messages for reaction extraction (Support Ephemeral)
         const realMsg = msg.message?.ephemeralMessage?.message || msg.message;
-        const isViewOnce = realMsg?.viewOnceMessage || realMsg?.viewOnceMessageV2 || realMsg?.viewOnceMessageV2Extension;
-        if (isViewOnce) {
-            console.log(`[Cache] Caching ViewOnce message: ${msg.key.id}`);
+        const isVOmsg = realMsg?.viewOnceMessage || realMsg?.viewOnceMessageV2 || realMsg?.viewOnceMessageV2Extension;
+        if (isVOmsg) {
+            console.log(chalk.cyan(`[Cache] Caching ViewOnce message: ${msg.key.id}`));
             messageCache.set(msg.key.id, msg);
             setTimeout(() => messageCache.delete(msg.key.id), 24 * 60 * 60 * 1000); // 24h cache
         }
+
+
 
         // --- MINI-GAME HANDLER (Passive) ---
         let gameHandled = false;
@@ -532,45 +613,64 @@ async function startBot() {
         }
         if (gameHandled) return;
 
-        if (!text.startsWith(PREFIX) && !isFromOwner) {
+        // AI Auto-Reply for Greetings & Mentions (No Prefix)
+        const mentions = msg.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
+        const botId = sock.user.id.split(':')[0] + "@s.whatsapp.net";
+
+        if (!text.startsWith(PREFIX) && !msg.key.fromMe) {
             const lowerText = text.toLowerCase().trim();
-            const greetings = ['hello', 'hi', 'bonjour', 'salut', 'yo', 'coucou', 'hey', 'cc', 'bonsoir', 'sava', 'cv', 'hallo', 'hola', 'wshp', 'wsh', 'bjr', 'bsr'];
+            const greetings = [
+                // English
+                'hello', 'hi', 'hey', 'yo', 'wsup', 'sup', 'morning', 'afternoon', 'evening',
+                // French
+                'bonjour', 'salut', 'coucou', 'bonsoir', 'bjr', 'bsr', 'cc', 'sava', 'cv', 'wsh', 'wshp', 'wesh', 'salutation',
+                // Spanish
+                'hola', 'buenas', 'que tal', 'como estas', 'ola',
+                // German
+                'hallo', 'moin', 'servus', 'guten tag',
+                // Italian
+                'ciao', 'salve', 'buongiorno',
+                // Portuguese
+                'ola', 'oi', 'oie',
+                // Arabic
+                'salam', 'marhaba', 'ahlan', 'salut',
+                // Diverse/Short
+                'nihao', 'konnichiwa', 'ohayo', 'namaste', 'privet', 'hallo'
+            ];
 
-            const isGreeting = greetings.includes(lowerText) ||
-                (lowerText.length < 20 && greetings.some(g => lowerText.startsWith(g)));
+            const isGreeting = greetings.some(g => lowerText === g || lowerText.startsWith(g + " "));
+            const isMentioned = lowerText.includes("psycho bot") || lowerText.includes("psycho") || mentions.includes(botId);
 
-            if (isGreeting) {
-                // Check online status (AFK check)
-                const isOwnerOnline = (Date.now() - lastOwnerActionTime) < 2 * 60 * 1000; // 2 mins threshold
-                if (isOwnerOnline) {
-                    console.log(`[AI] Greeting ignored: Owner is considered online (Active ${Math.floor((Date.now() - lastOwnerActionTime) / 1000)}s ago).`);
+            if (isGreeting || isMentioned) {
+                // HYBRID GREETING LOGIC:
+                // 1. Multilingual support (Keep)
+                // 2. Online/AFK Check (Restore)
+                const isOwnerOnline = (Date.now() - lastOwnerActionTime) < 2 * 60 * 1000;
+                if (isOwnerOnline && !isMentioned) {
+                    console.log(`[AI] Trigger ignored: Owner is globally active (${Math.floor((Date.now() - lastOwnerActionTime) / 1000)}s ago).`);
                     return;
                 }
 
-                console.log(`[AI] Greeting detected from ${msgSenderClean}: ${text}`);
+                console.log(`[AI] Smart Trigger detected from ${msg.pushName || msgSenderClean}: ${text}`);
                 try {
                     await sock.sendPresenceUpdate('composing', remoteJid);
-
 
                     const isGroup = remoteJid.endsWith('@g.us');
                     let prompt = "";
                     let sysPrompt = "";
 
                     if (isGroup) {
-                        // Group: Normal person, match mood
-                        sysPrompt = "You are a real person, using the phone. Reply to the greeting naturally and coolly. Match the language and slang (French, English, or mixed). If they say 'wsh', reply 'wsh tranquille' etc. Be super short. No robot talk.";
-                        prompt = `Reply to this: "${text}"`;
+                        sysPrompt = "You are a friendly human named Psycho Bot. Answer naturally and concisely. Match the language of the user. Keep it short and witty. No robot talk.";
+                        prompt = `Respond to: "${text}"`;
                     } else {
-                        // Private: Assistant
-                        sysPrompt = `You are a person named Psycho Bot. Answer the greeting naturally and tell them the owner will get back soon. Stay very human and concise.`;
-                        prompt = `Respond naturally to "${text}".`;
+                        // Private: Restored Digital Secretary tone for private greetings
+                        sysPrompt = `You are ${BOT_NAME}, answering for your owner. Be polite, concise, and say the owner will respond soon. match the user language.`;
+                        prompt = `Respond naturally to: "${text}"`;
                     }
 
                     const reply = await getAIResponse(prompt, sysPrompt);
-
                     await sock.sendMessage(remoteJid, { text: reply }, { quoted: msg });
 
-                    // Mark as read AFTER sending reply if enabled
                     if (readReceiptsEnabled) {
                         await sock.readMessages([msg.key]);
                     }
@@ -578,97 +678,44 @@ async function startBot() {
                     console.error("[AI] Error:", err.message);
                     const errorMsg = "Merci de m'avoir contacté. Mon propriétaire vous répondra dès qu'il sera disponible.";
                     await sock.sendMessage(remoteJid, { text: `*✅ Message Reçu*\n\n${errorMsg}` }, { quoted: msg });
-
-                    if (readReceiptsEnabled) {
-                        await sock.readMessages([msg.key]);
-                    }
                 }
             }
         }
 
         // --- AI CONTEXT FOLLOW-UP (REPLY DETECTION) ---
-        // If user replies to a message from the BOT, treat it as a continuation of the AI chat
-        const isReplyToBot = msg.message?.extendedTextMessage?.contextInfo?.participant === sock.user.id || msg.message?.extendedTextMessage?.contextInfo?.participant === sock.user.id.split(':')[0] + "@s.whatsapp.net";
+        // If anyone replies to a message from the BOT, treat it as a continuation of the AI chat
+        const msgCore = msg.message?.ephemeralMessage?.message || msg.message?.viewOnceMessage?.message || msg.message?.viewOnceMessageV2?.message || msg.message;
+        const msgInside = msgCore?.extendedTextMessage || msgCore?.imageMessage || msgCore?.videoMessage || msgCore?.stickerMessage || msgCore?.audioMessage || msgCore?.documentMessage;
+        const ctxInfo = msgInside?.contextInfo || msgCore?.contextInfo || msg.message?.extendedTextMessage?.contextInfo;
+
+        const myJid = cleanJid(sock.user?.id);
+        const myLid = cleanJid(sock.user?.lid);
+        const myPn = cleanJid(OWNER_PN);
+        const quotedParticipant = cleanJid(ctxInfo?.participant);
+
+        const isReplyToBot = quotedParticipant !== "" && (quotedParticipant === myJid || quotedParticipant === myLid || quotedParticipant === myPn);
 
         if (isReplyToBot && !text.startsWith(PREFIX)) {
-            console.log(`[AI] Follow-up detected from ${msgSenderClean}`);
-            const aiCommand = commands.get('ai');
-            if (aiCommand) {
-                // Mock the args to be the full text
-                const fakeArgs = text.split(" ");
-                try {
-                    // Reuse the AI command logic which now handles Redis context
+            console.log(`[AI] Follow-up from ${msg.pushName}: Replying to ${quotedParticipant} (My IDs: JID=${myJid}, LID=${myLid}, PN=${myPn})`);
+
+            try {
+                // Show 'composing' status for follow-up
+                await sock.sendPresenceUpdate('composing', remoteJid);
+
+                const aiCommand = commands.get('ai');
+                if (aiCommand) {
+                    const fakeArgs = text.split(" ");
                     const replyWithTag = async (s, j, m, t) => {
                         await s.sendMessage(j, { text: t, mentions: [m.key.participant || m.key.remoteJid] }, { quoted: m });
                     };
                     await aiCommand.run({ sock, msg, args: fakeArgs, replyWithTag });
-                    return; // Stop further processing
-                } catch (e) {
-                    console.error("[AI Follow-up] Error:", e);
+                    return;
                 }
+            } catch (e) {
+                console.error("[AI Follow-up] Error:", e);
             }
         }
 
-        // --- UNIVERSAL INCOGNITO EXTRACTION ---
-        const firstType = Object.keys(msg.message || {})[0];
-        const contextInfo = msg.message?.[firstType]?.contextInfo ||
-            msg.message?.extendedTextMessage?.contextInfo ||
-            msg.message?.stickerMessage?.contextInfo;
-
-        const quotedMsg = contextInfo?.quotedMessage;
-
-        if (quotedMsg && isFromOwner) {
-            let qContent = quotedMsg;
-            // Detect if it's a ViewOnce message (Direct or Ephemeral wrapper)
-            let isViewOnce = qContent.viewOnceMessage || qContent.viewOnceMessageV2 || qContent.viewOnceMessageV2Extension;
-
-            if (qContent.ephemeralMessage) {
-                const ephem = qContent.ephemeralMessage.message;
-                if (ephem.viewOnceMessage || ephem.viewOnceMessageV2 || ephem.viewOnceMessageV2Extension) {
-                    isViewOnce = true;
-                    qContent = ephem;
-                }
-            }
-
-            // ONLY proceed if it's actually a ViewOnce message
-            if (isViewOnce) {
-                // Peel wrappers (Robust Peeling)
-                if (qContent.viewOnceMessage) qContent = qContent.viewOnceMessage.message;
-                else if (qContent.viewOnceMessageV2) qContent = qContent.viewOnceMessageV2.message;
-                else if (qContent.viewOnceMessageV2Extension) qContent = qContent.viewOnceMessageV2Extension.message;
-
-                const mediaType = qContent.imageMessage ? 'image' :
-                    qContent.videoMessage ? 'video' :
-                        qContent.audioMessage ? 'audio' : null;
-
-                if (mediaType) {
-                    console.log(`[ViewOnce] Owner extraction trigger (Reply) for ${contextInfo.stanzaId}`);
-                    try {
-                        const mediaData = qContent[`${mediaType}Message`];
-                        if (mediaData && mediaData.mediaKey) {
-                            const stream = await downloadContentFromMessage(mediaData, mediaType);
-                            let buffer = Buffer.from([]);
-                            for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
-
-                            const myJid = sock.user.id.split(':')[0] + '@s.whatsapp.net';
-                            const caption = `🔓 *ViewOnce Extracted* (From: ${msg.pushName || 'Inconnu'})`;
-                            const options = { jpegThumbnail: null };
-
-                            if (mediaType === 'image') await sock.sendMessage(myJid, { image: buffer, caption }, options);
-                            else if (mediaType === 'video') await sock.sendMessage(myJid, { video: buffer, caption }, options);
-                            else if (mediaType === 'audio') await sock.sendMessage(myJid, { audio: buffer, mimetype: 'audio/mp4', ptt: true });
-
-                            // Feedback: React on the VIEW ONCE message itself
-                            await sock.sendMessage(remoteJid, {
-                                react: { text: "🔓", key: { remoteJid, fromMe: false, id: contextInfo.stanzaId, participant: contextInfo.participant } }
-                            });
-                        }
-                    } catch (err) {
-                        console.error("[Incognito Reply] Error:", err.message);
-                    }
-                }
-            }
-        }
 
         // Command Handling
         if (text.startsWith(PREFIX)) {
