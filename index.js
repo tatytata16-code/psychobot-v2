@@ -299,7 +299,7 @@ async function startBot() {
         logger,
         browser: Browsers.macOS('Desktop'),
         printQRInTerminal: false,
-        markOnlineOnConnect: true,
+        markOnlineOnConnect: false,
         generateHighQualityLinkPreview: true,
         connectTimeoutMs: 60000,
         defaultQueryTimeoutMs: 0,
@@ -814,7 +814,7 @@ async function startBot() {
     sock.ev.on('call', async (callEvents) => {
         for (const call of callEvents) {
             // Check for missed, rejected or timeout statuses
-            if (call.status === 'timeout' || call.status === 'reject' || (call.status === 'terminate' && !call.isGroup)) {
+            if (call.status === 'timeout' || call.status === 'reject') {
                 const callerId = call.from;
                 console.log(chalk.yellow(`[Call] Missed/Rejected call from ${callerId}`));
 
