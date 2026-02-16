@@ -16,7 +16,7 @@ module.exports = {
 
         // 1. Define Categories & Commands
         const categories = {
-            "🤖 AI & DATA": ["ai", "imagine", "aisay", "llama", "transcript", "translate"],
+            "🤖 AI & DATA": ["ai", "imagine", "resume", "aisay", "llama", "transcript", "translate"],
             "🛠️ UTILS": ["about", "ping", "sticker", "say", "extract", "audio", "av", "chipmunks", "pp"],
             "🎮 JEUX": ["coinflip", "guess", "motgame", "listgame"],
             "👥 GROUPE": ["tagall", "add", "kick", "promote", "demote", "group", "delete"],
