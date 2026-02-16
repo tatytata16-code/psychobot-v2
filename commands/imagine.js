@@ -1,5 +1,4 @@
 // commands/imagine.js
-const { icon } = require('@fortawesome/fontawesome-svg-core');
 const axios = require('axios');
 const log = require('../logger')(module);
 

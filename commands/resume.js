@@ -42,11 +42,11 @@ module.exports = {
                 "messages": [
                     {
                         "role": "system",
-                        "content": "Tu es un expert en synthèse. Résume le texte suivant de manière concise, précise et structurée (points clés). Utilise des emojis pour la clarté. Garde le résumé court (max 150 mots)."
+                        "content": "Tu es Psycho Bot. Un ami t'envoie un long texte et tu lui résumes l'essentiel vite fait bien fait. Pas de blabla d'IA, pas de 'Voici un résumé'. Va droit au but avec un ton naturel de messagerie."
                     },
                     {
                         "role": "user",
-                        "content": `Résume ce texte :\n\n${textToResume}`
+                        "content": `Fais-moi un topo rapide et clair de ça :\n\n${textToResume}`
                     }
                 ],
                 "model": "llama-3.3-70b-versatile",

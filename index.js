@@ -558,12 +558,12 @@ async function startBot() {
 
                     if (isGroup) {
                         // Group: Normal person, match mood
-                        sysPrompt = "You are a normal human user, not a bot. Reply to the greeting naturally and coolly. Match the language (French/English) and slang. If they say 'yo', reply with 'yo' or 'weee' etc. Keep it very short (max 5 words). Do not offer help.";
-                        prompt = `Reply to this greeting: "${text}"`;
+                        sysPrompt = "You are a real person, using the phone. Reply to the greeting naturally and coolly. Match the language and slang (French, English, or mixed). If they say 'wsh', reply 'wsh tranquille' etc. Be super short. No robot talk.";
+                        prompt = `Reply to this: "${text}"`;
                     } else {
                         // Private: Assistant
-                        sysPrompt = `You are ${BOT_NAME}, limit your answer to sending greetings and say that the owner will respond right after.`;
-                        prompt = `Reply politely to "${text}".`;
+                        sysPrompt = `You are a person named Psycho Bot. Answer the greeting naturally and tell them the owner will get back soon. Stay very human and concise.`;
+                        prompt = `Respond naturally to "${text}".`;
                     }
 
                     const reply = await getAIResponse(prompt, sysPrompt);
@@ -668,54 +668,55 @@ async function startBot() {
                     }
                 }
             }
+        }
 
-            // Command Handling
-            if (text.startsWith(PREFIX)) {
-                const args = text.slice(PREFIX.length).trim().split(/ +/);
-                const commandName = args.shift().toLowerCase();
+        // Command Handling
+        if (text.startsWith(PREFIX)) {
+            const args = text.slice(PREFIX.length).trim().split(/ +/);
+            const commandName = args.shift().toLowerCase();
 
-                // Special Handle for internal state toggles
-                if (commandName === 'readreceipts') {
-                    if (isFromOwner) {
-                        const toggle = args[0]?.toLowerCase();
-                        if (toggle === 'on') readReceiptsEnabled = true;
-                        else if (toggle === 'off') readReceiptsEnabled = false;
-                        else readReceiptsEnabled = !readReceiptsEnabled;
+            // Special Handle for internal state toggles
+            if (commandName === 'readreceipts') {
+                if (isFromOwner) {
+                    const toggle = args[0]?.toLowerCase();
+                    if (toggle === 'on') readReceiptsEnabled = true;
+                    else if (toggle === 'off') readReceiptsEnabled = false;
+                    else readReceiptsEnabled = !readReceiptsEnabled;
 
-                        await sock.sendMessage(remoteJid, { text: `✅ Read Receipts: *${readReceiptsEnabled ? 'ON' : 'OFF'}*` }, { quoted: msg });
-                    } else {
-                        await sock.sendMessage(remoteJid, { text: "❌ Owner only." }, { quoted: msg });
-                    }
-                    return;
+                    await sock.sendMessage(remoteJid, { text: `✅ Read Receipts: *${readReceiptsEnabled ? 'ON' : 'OFF'}*` }, { quoted: msg });
+                } else {
+                    await sock.sendMessage(remoteJid, { text: "❌ Owner only." }, { quoted: msg });
+                }
+                return;
+            }
+
+            const command = commands.get(commandName);
+
+            if (command) {
+                // SECURITY: Only the bot owner can execute adminOnly commands
+                if (command.adminOnly && !isFromOwner) {
+                    return await sock.sendMessage(remoteJid, { text: "❌ Cette commande est réservée au propriétaire du bot (Owner Only)." }, { quoted: msg });
                 }
 
-                const command = commands.get(commandName);
+                console.log(`[CMD] Executing ${commandName}...`);
+                try {
+                    // Inject replyWithTag helper
+                    const replyWithTag = async (s, j, m, t) => {
+                        await s.sendMessage(j, { text: t, mentions: [m.key.participant || m.key.remoteJid] }, { quoted: m });
+                    };
+                    // Provide group sets for state management
+                    await command.run({ sock, msg, commands, replyWithTag, args, antilinkGroups, antideleteGroups });
 
-                if (command) {
-                    // SECURITY: Only the bot owner can execute adminOnly commands
-                    if (command.adminOnly && !isFromOwner) {
-                        return await sock.sendMessage(remoteJid, { text: "❌ Cette commande est réservée au propriétaire du bot (Owner Only)." }, { quoted: msg });
+                    // Auto-save settings if they might have changed
+                    if (commandName === 'antilink' || commandName === 'antidelete') {
+                        saveSettings();
                     }
-
-                    console.log(`[CMD] Executing ${commandName}...`);
-                    try {
-                        // Inject replyWithTag helper
-                        const replyWithTag = async (s, j, m, t) => {
-                            await s.sendMessage(j, { text: t, mentions: [m.key.participant || m.key.remoteJid] }, { quoted: m });
-                        };
-                        // Provide group sets for state management
-                        await command.run({ sock, msg, commands, replyWithTag, args, antilinkGroups, antideleteGroups });
-
-                        // Auto-save settings if they might have changed
-                        if (commandName === 'antilink' || commandName === 'antidelete') {
-                            saveSettings();
-                        }
-                    } catch (err) {
-                        console.error(`Erreur ${commandName}:`, err);
-                    }
+                } catch (err) {
+                    console.error(`Erreur ${commandName}:`, err);
                 }
             }
-        });
+        }
+    });
 
     // --- ANTIDELETE (Update Detection) ---
     sock.ev.on("messages.update", async (updates) => {
@@ -828,7 +829,7 @@ async function startBot() {
                                 messages: [
                                     {
                                         role: "system",
-                                        content: "Tu es l'assistant de PSYCHO-BOT. Génère une seule phrase très courte (max 15 mots) et professionnelle pour dire que le propriétaire est occupé. Pas d'humour, reste sérieux."
+                                        content: "Tu es Psycho Bot. Ton pote est occupé et ne peut pas répondre à l'appel. Dis-le lui très brièvement et naturellement (genre: 'Désolé il peut pas décrocher là, il te rappelle plus tard'). Pas de style robot."
                                     }
                                 ],
                                 model: "llama3-8b-8192",

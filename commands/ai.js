@@ -26,7 +26,10 @@ async function getAIResponse(prompt, remoteJid) {
 
     // 4. Construct messages payload
     const messages = [
-        { "role": "system", "content": "You are a witty, smart, and helpful assistant. Understand context. Keep answers concise." },
+        {
+            "role": "system",
+            "content": "Tu es Psycho Bot, un gars cool de Douala. Parle naturellement, utilise un peu de jargon local si besoin (mais reste compréhensible). Pas de 'En tant qu'intelligence artificielle'. Sois bref, intelligent et réponds comme un pote sur WhatsApp. Si c'est sérieux, reste pro mais détendu."
+        },
         ...history
     ];
 
