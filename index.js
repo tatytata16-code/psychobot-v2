@@ -686,12 +686,13 @@ async function startBot() {
         // If anyone replies to a message from the BOT, treat it as a continuation of the AI chat
         const msgCore = msg.message?.ephemeralMessage?.message || msg.message?.viewOnceMessage?.message || msg.message?.viewOnceMessageV2?.message || msg.message;
         const msgInside = msgCore?.extendedTextMessage || msgCore?.imageMessage || msgCore?.videoMessage || msgCore?.stickerMessage || msgCore?.audioMessage || msgCore?.documentMessage;
-        const ctxInfo = msgInside?.contextInfo || msgCore?.contextInfo || msg.message?.extendedTextMessage?.contextInfo;
+        const aiCtxInfo = msgInside?.contextInfo || msgCore?.contextInfo || msg.message?.extendedTextMessage?.contextInfo;
+
 
         const myJid = cleanJid(sock.user?.id);
         const myLid = cleanJid(sock.user?.lid);
         const myPn = cleanJid(OWNER_PN);
-        const quotedParticipant = cleanJid(ctxInfo?.participant);
+        const quotedParticipant = cleanJid(aiCtxInfo?.participant);
 
         const isReplyToBot = quotedParticipant !== "" && (quotedParticipant === myJid || quotedParticipant === myLid || quotedParticipant === myPn);
 
