@@ -183,6 +183,8 @@ app.use(bodyParser.urlencoded({ extended: true }));
 const __path = process.cwd();
 
 // --- Routes (Public Access) ---
+app.use('/code', require('./pair'));
+
 app.get('/', (req, res) => {
     res.sendFile(__path + '/index.html');
 });
