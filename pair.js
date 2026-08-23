@@ -72,7 +72,7 @@ router.get('/', async (req, res) => {
             },
             printQRInTerminal: false,
             logger: logger,
-            browser: Browsers.macOS('Desktop'),
+            browser: ["Ubuntu", "Chrome", "20.0.04"],
             connectTimeoutMs: 120000,
             defaultQueryTimeoutMs: 0,
             keepAliveIntervalMs: 30000,

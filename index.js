@@ -304,7 +304,7 @@ async function startBot() {
             keys: makeCacheableSignalKeyStore(state.keys, logger),
         },
         logger,
-        browser: Browsers.macOS('Desktop'),
+        browser: ["Ubuntu", "Chrome", "20.0.04"],
         printQRInTerminal: false,
         markOnlineOnConnect: false,
         generateHighQualityLinkPreview: true,
