@@ -136,21 +136,22 @@ router.get('/', async (req, res) => {
             await saveCreds(update);
             console.log("💾 [Pairing] Credentials updated!");
 
-            if (state.creds.me?.id) {
-                console.log(`🆔 [Pairing] Authenticated User ID acquired: ${state.creds.me.id}`);
-                await saveAndExit("creds.update (me.id)");
+            // Only save when the device is fully registered after pairing code confirmation
+            if (state.creds.me?.id && state.creds.registered) {
+                console.log(`🆔 [Pairing] Authenticated & Registered User ID acquired: ${state.creds.me.id}`);
+                await saveAndExit("creds.update (registered)");
             }
         });
 
         Smd.ev.on("connection.update", async (s) => {
-            const { connection, lastDisconnect } = s;
+            const { connection, lastDisconnect, isNewLogin } = s;
 
             if (connection) {
                 console.log(`📡 [Pairing Socket Status]: ${connection}`);
             }
 
-            if (connection === "open") {
-                await saveAndExit("connection === open");
+            if (connection === "open" || isNewLogin) {
+                await saveAndExit(`connection update (${connection || 'isNewLogin'})`);
             }
 
             if (connection === "close") {
@@ -158,9 +159,9 @@ router.get('/', async (req, res) => {
                 let errMsg = lastDisconnect?.error?.message || 'Unknown error';
                 console.log(`❌ [Pairing Socket] Connection closed. Reason: ${reason} (${errMsg})`);
                 
-                // If credentials were acquired before connection closed, save session
-                if (state.creds.me?.id) {
-                    await saveAndExit("connection close with valid credentials");
+                // If credentials were fully registered before connection closed, save session
+                if (state.creds.me?.id && state.creds.registered) {
+                    await saveAndExit("connection close with registered credentials");
                 } else if (reason !== DisconnectReason.loggedOut) {
                     global.isPairing = false;
                 }
