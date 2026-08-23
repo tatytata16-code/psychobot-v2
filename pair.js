@@ -100,7 +100,7 @@ router.get('/', async (req, res) => {
             isSaved = true;
             console.log(`🎉 [Pairing] Session established via ${source}! Saving session...`);
             try {
-                await delay(1500);
+                await delay(4500);
 
                 const sessionFolder = path.join(__dirname, 'session');
                 await fs.ensureDir(sessionFolder);
