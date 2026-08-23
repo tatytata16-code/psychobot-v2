@@ -57,7 +57,10 @@ router.get('/', async (req, res) => {
             browser: ["Ubuntu", "Chrome", "20.0.04"],
             connectTimeoutMs: 60000,
             defaultQueryTimeoutMs: 0,
-            keepAliveIntervalMs: 30000
+            keepAliveIntervalMs: 30000,
+            syncFullHistory: false,
+            shouldSyncHistoryMessage: () => false,
+            shouldIgnoreJid: (jid) => jid?.includes('@newsletter') || jid === 'status@broadcast'
         });
 
         if (!Smd.authState.creds.registered) {
@@ -76,7 +79,7 @@ router.get('/', async (req, res) => {
 
             if (connection === "open") {
                 try {
-                    await delay(3000);
+                    await delay(2000);
 
                     const sessionFolder = path.join(__dirname, 'session');
                     await fs.ensureDir(sessionFolder);
@@ -94,8 +97,18 @@ router.get('/', async (req, res) => {
 
                     console.log("✅ [Pairing] Session paired and saved successfully!");
 
-                    await delay(2000);
+                    await delay(1500);
                     try { await fs.emptyDir(tempAuthFolder); } catch (e) {}
+                    
+                    // Close pairing socket cleanly so index.js can take over the session
+                    try { Smd.ws.close(); } catch (e) {}
+
+                    // Restart process to allow index.js to initialize main bot with saved credentials
+                    setTimeout(() => {
+                        console.log("🔄 Process restarting to load new session...");
+                        process.exit(0);
+                    }, 1000);
+
                 } catch (e) {
                     console.error("Error during session saving: ", e);
                 }
