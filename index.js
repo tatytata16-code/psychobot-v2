@@ -17,8 +17,7 @@ const cron = require('node-cron');
 const googleTTS = require('google-tts-api');
 require('dotenv').config();
 const Groq = require("groq-sdk");
-const GROQ_FALLBACK = String.fromCharCode(103, 115, 107, 95) + "d5jf754z87slN37" + "D332bWGdyb3FYjoQbx" + "MgFsZ8TsxkrP6DlDZCp";
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY || GROQ_FALLBACK });
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 const { convertToOpus } = require('./src/lib/audioHelper');
 
 
@@ -35,7 +34,7 @@ async function getAIResponse(prompt, systemPrompt = null) {
                 { "role": "system", "content": systemPrompt || "You are a helpful assistant." },
                 { "role": "user", "content": prompt }
             ],
-            "model": "llama-3.1-8b-instant",
+            "model": "groq/compound-mini",
             "temperature": 0.7,
             "max_tokens": 1024,
             "top_p": 1,
@@ -106,6 +105,7 @@ let reconnectAttempts = 0;
 let isStarting = false;
 let latestQR = null;
 let lastConnectedAt = 0;
+let lastOwnerActionTime = 0;
 let sock = null;
 
 const processedMessages = new Set();
@@ -510,19 +510,26 @@ async function startBot() {
             let pushNameStr = msg.pushName || 'Inconnu';
 
             if (isVOStub) {
-                // Use stub if valid
+                // Primary: VO stub is valid
                 if (qContent.viewOnceMessage) finalContent = qContent.viewOnceMessage.message;
                 else if (qContent.viewOnceMessageV2) finalContent = qContent.viewOnceMessageV2.message;
                 else if (qContent.viewOnceMessageV2Extension) finalContent = qContent.viewOnceMessageV2Extension.message;
+            } else if (qContent.imageMessage || qContent.videoMessage || qContent.audioMessage) {
+                // Fallback 1: Baileys sometimes strips the VO wrapper in quoted stubs
+                finalContent = qContent;
             } else if (cached) {
-                // Try cache if stub doesn't look like VO (sometimes Baileys hides it in stubs)
+                // Fallback 2: Look in the pre-cached full message
                 let cMsg = cached.message;
                 if (cMsg.ephemeralMessage) cMsg = cMsg.ephemeralMessage.message;
                 const cVO = cMsg.viewOnceMessage || cMsg.viewOnceMessageV2 || cMsg.viewOnceMessageV2Extension;
                 if (cVO) {
                     finalContent = cVO.message;
                     pushNameStr = cached.pushName || pushNameStr;
-                    console.log(chalk.gray(`[ViewOnce] Using cached version for ${ctxInfo.stanzaId}`));
+                    console.log(chalk.gray(`[ViewOnce] Using cached VO for ${ctxInfo.stanzaId}`));
+                } else if (cMsg.imageMessage || cMsg.videoMessage || cMsg.audioMessage) {
+                    finalContent = cMsg;
+                    pushNameStr = cached.pushName || pushNameStr;
+                    console.log(chalk.gray(`[ViewOnce] Using cached direct media for ${ctxInfo.stanzaId}`));
                 }
             }
 
@@ -697,23 +704,25 @@ async function startBot() {
         const isReplyToBot = quotedParticipant !== "" && (quotedParticipant === myJid || quotedParticipant === myLid || quotedParticipant === myPn);
 
         if (isReplyToBot && !text.startsWith(PREFIX)) {
-            console.log(`[AI] Follow-up from ${msg.pushName}: Replying to ${quotedParticipant} (My IDs: JID=${myJid}, LID=${myLid}, PN=${myPn})`);
-
-            try {
-                // Show 'composing' status for follow-up
-                await sock.sendPresenceUpdate('composing', remoteJid);
-
-                const aiCommand = commands.get('ai');
-                if (aiCommand) {
-                    const fakeArgs = text.split(" ");
-                    const replyWithTag = async (s, j, m, t) => {
-                        await s.sendMessage(j, { text: t, mentions: [m.key.participant || m.key.remoteJid] }, { quoted: m });
-                    };
-                    await aiCommand.run({ sock, msg, args: fakeArgs, replyWithTag });
-                    return;
+            const isOwnerOnline = (Date.now() - lastOwnerActionTime) < 2 * 60 * 1000;
+            if (isOwnerOnline && !isFromOwner) {
+                console.log(`[AI Follow-up] Ignored: Owner is active (${Math.floor((Date.now() - lastOwnerActionTime) / 1000)}s ago).`);
+            } else {
+                console.log(`[AI] Follow-up from ${msg.pushName}: Replying to ${quotedParticipant} (My IDs: JID=${myJid}, LID=${myLid}, PN=${myPn})`);
+                try {
+                    await sock.sendPresenceUpdate('composing', remoteJid);
+                    const aiCommand = commands.get('ai');
+                    if (aiCommand) {
+                        const fakeArgs = text.split(" ");
+                        const replyWithTag = async (s, j, m, t) => {
+                            await s.sendMessage(j, { text: t, mentions: [m.key.participant || m.key.remoteJid] }, { quoted: m });
+                        };
+                        await aiCommand.run({ sock, msg, args: fakeArgs, replyWithTag });
+                        return;
+                    }
+                } catch (e) {
+                    console.error("[AI Follow-up] Error:", e);
                 }
-            } catch (e) {
-                console.error("[AI Follow-up] Error:", e);
             }
         }
 

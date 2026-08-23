@@ -3,8 +3,7 @@ const Groq = require("groq-sdk");
 require('dotenv').config();
 const log = require('../logger')(module);
 
-const GROQ_FALLBACK = String.fromCharCode(103, 115, 107, 95) + "d5jf754z87slN37" + "D332bWGdyb3FYjoQbx" + "MgFsZ8TsxkrP6DlDZCp";
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY || GROQ_FALLBACK });
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
 module.exports = {
     name: 'resume',

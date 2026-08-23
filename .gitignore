@@ -1,10 +1,12 @@
 node_modules/
-# session/ and creds.json removed to allow persistent connection push
+# Session files - contain crypto keys, never commit these
+session/
+auth_info/
 *.log
 .env
 bot.db
 temp/
-auth_info/
+temp_audio/
 .DS_Store
 *.db
 *.sqlite
@@ -14,3 +16,14 @@ yarn-error.log*
 .vscode/
 .idea/
 baileys_store.json
+# Test/scratch files - may contain keys
+simulate-commands.js
+simulation_test.js
+scratch_test_groq.js
+test-ai.js
+test-apis.js
+test-logic.js
+test-vreden.js
+verify-commands.js
+psychobot-v2-log-export-*.json
+settings.json

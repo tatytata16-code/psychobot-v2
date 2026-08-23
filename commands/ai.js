@@ -1,8 +1,7 @@
 const Groq = require("groq-sdk");
 require('dotenv').config();
 
-const GROQ_FALLBACK = String.fromCharCode(103, 115, 107, 95) + "d5jf754z87slN37" + "D332bWGdyb3FYjoQbx" + "MgFsZ8TsxkrP6DlDZCp";
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY || GROQ_FALLBACK });
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
 // Simple in-memory storage for context
 // Map<remoteJid, Array<{role: string, content: string}>>
@@ -36,7 +35,7 @@ async function getAIResponse(prompt, remoteJid) {
     try {
         const chatCompletion = await groq.chat.completions.create({
             "messages": messages,
-            "model": "llama-3.3-70b-versatile",
+            "model": "groq/compound-mini",
             "temperature": 0.7,
             "max_tokens": 1024,
             "top_p": 1,
