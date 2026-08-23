@@ -310,6 +310,7 @@ async function startBot() {
         shouldSyncHistoryMessage: () => false,
         shouldIgnoreJid: (jid) => jid?.includes('@newsletter') || jid === 'status@broadcast'
     });
+    global.sock = sock;
 
     sock.ev.on("creds.update", async () => {
         await saveCreds();

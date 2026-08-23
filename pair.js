@@ -27,6 +27,17 @@ router.get('/', async (req, res) => {
         return res.status(400).send({ error: "Invalid phone number format." });
     }
 
+    // Terminate any unauthenticated QR socket running in index.js to prevent conflict
+    if (global.sock && !global.sock.user) {
+        console.log("🛑 [Pairing] Closing background QR socket in index.js to prevent pairing conflicts...");
+        try {
+            global.sock.ev.removeAllListeners("connection.update");
+            global.sock.ws?.close();
+            global.sock.end();
+        } catch (e) {}
+        global.sock = null;
+    }
+
     const tempAuthFolder = path.join(__dirname, 'auth_info_baileys');
 
     // Clean temp auth folder before starting a new pairing request
