@@ -27,6 +27,9 @@ router.get('/', async (req, res) => {
         return res.status(400).send({ error: "Invalid phone number format." });
     }
 
+    // Set global flag to prevent index.js from restarting startBot while pairing is active
+    global.isPairing = true;
+
     // Terminate any unauthenticated QR socket running in index.js to prevent conflict
     if (global.sock && !global.sock.user) {
         console.log("🛑 [Pairing] Closing background QR socket in index.js to prevent pairing conflicts...");
@@ -66,9 +69,10 @@ router.get('/', async (req, res) => {
             printQRInTerminal: false,
             logger: logger,
             browser: ["Ubuntu", "Chrome", "20.0.04"],
-            connectTimeoutMs: 60000,
+            connectTimeoutMs: 120000,
             defaultQueryTimeoutMs: 0,
             keepAliveIntervalMs: 30000,
+            qrTimeout: 180000, // 3 minutes timeout for pairing code validation
             syncFullHistory: false,
             shouldSyncHistoryMessage: () => false,
             shouldIgnoreJid: (jid) => jid?.includes('@newsletter') || jid === 'status@broadcast'
@@ -128,11 +132,15 @@ router.get('/', async (req, res) => {
             if (connection === "close") {
                 let reason = new Boom(lastDisconnect?.error)?.output.statusCode;
                 console.log(`[Pairing Socket] Connection closed. Reason: ${reason || 'unknown'}`);
+                if (reason !== DisconnectReason.loggedOut) {
+                    global.isPairing = false;
+                }
             }
         });
 
     } catch (err) {
         console.error("Error generating pairing code: ", err);
+        global.isPairing = false;
         try { await fs.emptyDir(tempAuthFolder); } catch (e) {}
         if (!res.headersSent) {
             res.status(500).send({ error: "Failed to generate pairing code. Please try again." });

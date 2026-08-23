@@ -234,6 +234,11 @@ wss.on('connection', (ws) => {
 
 // --- Baileys Core ---
 async function startBot() {
+    if (global.isPairing) {
+        console.log(chalk.yellow("⏸️ Pairing in progress: startBot suppressed."));
+        return;
+    }
+
     if (isStarting) return;
     isStarting = true;
 
@@ -373,6 +378,10 @@ async function startBot() {
                 sock.end();
                 process.exit(1);
             } else {
+                if (global.isPairing) {
+                    console.log(chalk.yellow("⏸️ Pairing in progress: Reconnect suppressed."));
+                    return;
+                }
                 reconnectAttempts++;
                 lastConnectedAt = 0;
                 console.log(chalk.yellow(`🔄 Reconnecting (Attempt ${reconnectAttempts})...`));
