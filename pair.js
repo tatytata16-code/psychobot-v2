@@ -12,7 +12,8 @@ const {
     delay,
     makeCacheableSignalKeyStore,
     Browsers,
-    DisconnectReason
+    DisconnectReason,
+    fetchLatestBaileysVersion
 } = require("@whiskeysockets/baileys");
 
 router.get('/', async (req, res) => {
@@ -37,7 +38,16 @@ router.get('/', async (req, res) => {
         const { state, saveCreds } = await useMultiFileAuthState(tempAuthFolder);
         const logger = pino({ level: "fatal" });
 
+        let version;
+        try {
+            const fetchResult = await fetchLatestBaileysVersion();
+            version = fetchResult.version;
+        } catch (e) {
+            version = [2, 3000, 1043857760];
+        }
+
         let Smd = makeWASocket({
+            version,
             auth: {
                 creds: state.creds,
                 keys: makeCacheableSignalKeyStore(state.keys, logger),

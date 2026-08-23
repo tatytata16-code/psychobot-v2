@@ -287,7 +287,7 @@ async function startBot() {
         version = fetchResult.version;
     } catch (e) {
         console.log(chalk.yellow("⚠️ Timeout version, utilisation du fallback."));
-        version = [2, 3000, 1015901307];
+        version = [2, 3000, 1043857760];
     }
 
     console.log(chalk.gray(`📦 Version Baileys: ${version}`));
