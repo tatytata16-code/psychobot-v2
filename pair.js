@@ -93,61 +93,75 @@ router.get('/', async (req, res) => {
             }
         }
 
+        let isSaved = false;
+        const saveAndExit = async (source) => {
+            if (isSaved) return;
+            isSaved = true;
+            console.log(`🎉 [Pairing] Session established via ${source}! Saving session...`);
+            try {
+                await delay(1500);
+
+                const sessionFolder = path.join(__dirname, 'session');
+                await fs.ensureDir(sessionFolder);
+
+                const tempCreds = path.join(tempAuthFolder, 'creds.json');
+                if (fs.existsSync(tempCreds)) {
+                    await fs.copy(tempCreds, path.join(sessionFolder, 'creds.json'));
+                    await fs.copy(tempCreds, path.join(__dirname, 'creds.json'));
+                }
+
+                await fs.copy(tempAuthFolder, sessionFolder);
+                console.log("✅ [Pairing] Session saved to ./session folder!");
+
+                try {
+                    if (Smd.user?.id) {
+                        await Smd.sendMessage(Smd.user.id, { text: MESSAGE });
+                    }
+                } catch (e) {}
+
+                await delay(1000);
+                try { await fs.emptyDir(tempAuthFolder); } catch (e) {}
+                try { Smd.ws.close(); } catch (e) {}
+
+                setTimeout(() => {
+                    console.log("🔄 Process restarting to launch main bot with saved session...");
+                    process.exit(0);
+                }, 1000);
+            } catch (e) {
+                console.error("❌ Error during session saving: ", e);
+            }
+        };
+
         Smd.ev.on('creds.update', async (update) => {
             await saveCreds(update);
             console.log("💾 [Pairing] Credentials updated!");
+
+            if (state.creds.me?.id) {
+                console.log(`🆔 [Pairing] Authenticated User ID acquired: ${state.creds.me.id}`);
+                await saveAndExit("creds.update (me.id)");
+            }
         });
 
         Smd.ev.on("connection.update", async (s) => {
-            const { connection, lastDisconnect, qr } = s;
+            const { connection, lastDisconnect } = s;
 
             if (connection) {
                 console.log(`📡 [Pairing Socket Status]: ${connection}`);
             }
 
             if (connection === "open") {
-                console.log("🎉 [Pairing Socket] Connected! Saving session...");
-                try {
-                    await delay(2000);
-
-                    const sessionFolder = path.join(__dirname, 'session');
-                    await fs.ensureDir(sessionFolder);
-
-                    const tempCreds = path.join(tempAuthFolder, 'creds.json');
-                    if (fs.existsSync(tempCreds)) {
-                        await fs.copy(tempCreds, path.join(sessionFolder, 'creds.json'));
-                        await fs.copy(tempCreds, path.join(__dirname, 'creds.json'));
-                    }
-
-                    await fs.copy(tempAuthFolder, sessionFolder);
-
-                    let user = Smd.user.id;
-                    await Smd.sendMessage(user, { text: MESSAGE });
-
-                    console.log("✅ [Pairing] Session paired and saved successfully!");
-
-                    await delay(1500);
-                    try { await fs.emptyDir(tempAuthFolder); } catch (e) {}
-                    
-                    // Close pairing socket cleanly so index.js can take over the session
-                    try { Smd.ws.close(); } catch (e) {}
-
-                    // Restart process to allow index.js to initialize main bot with saved credentials
-                    setTimeout(() => {
-                        console.log("🔄 Process restarting to load new session...");
-                        process.exit(0);
-                    }, 1000);
-
-                } catch (e) {
-                    console.error("❌ Error during session saving: ", e);
-                }
+                await saveAndExit("connection === open");
             }
 
             if (connection === "close") {
                 let reason = new Boom(lastDisconnect?.error)?.output.statusCode;
                 let errMsg = lastDisconnect?.error?.message || 'Unknown error';
                 console.log(`❌ [Pairing Socket] Connection closed. Reason: ${reason} (${errMsg})`);
-                if (reason !== DisconnectReason.loggedOut) {
+                
+                // If credentials were acquired before connection closed, save session
+                if (state.creds.me?.id) {
+                    await saveAndExit("connection close with valid credentials");
+                } else if (reason !== DisconnectReason.loggedOut) {
                     global.isPairing = false;
                 }
             }
