@@ -33,10 +33,11 @@ router.get('/', async (req, res) => {
     global.isPairing = true;
 
     // Terminate any unauthenticated QR socket running in index.js to prevent conflict
-    if (global.sock && !global.sock.user) {
+    if (global.sock) {
         console.log("🛑 [Pairing] Closing background QR socket in index.js to prevent pairing conflicts...");
         try {
             global.sock.ev.removeAllListeners("connection.update");
+            global.sock.ev.removeAllListeners("creds.update");
             global.sock.ws?.close();
             global.sock.end();
         } catch (e) {}
@@ -73,9 +74,9 @@ router.get('/', async (req, res) => {
             printQRInTerminal: false,
             logger: logger,
             browser: ["Ubuntu", "Chrome", "20.0.04"],
-            connectTimeoutMs: 120000,
+            connectTimeoutMs: 180000,
             defaultQueryTimeoutMs: 0,
-            keepAliveIntervalMs: 30000,
+            keepAliveIntervalMs: 10000,
             qrTimeout: 180000,
             syncFullHistory: false,
             shouldSyncHistoryMessage: () => false,
