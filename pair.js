@@ -27,6 +27,8 @@ router.get('/', async (req, res) => {
         return res.status(400).send({ error: "Invalid phone number format." });
     }
 
+    console.log(`📱 [Pairing] Request received for phone number: ${num}`);
+
     // Set global flag to prevent index.js from restarting startBot while pairing is active
     global.isPairing = true;
 
@@ -56,8 +58,10 @@ router.get('/', async (req, res) => {
         try {
             const fetchResult = await fetchLatestBaileysVersion();
             version = fetchResult.version;
+            console.log(`📦 [Pairing] Using fetched WA version: ${version}`);
         } catch (e) {
             version = [2, 3000, 1043857760];
+            console.log(`⚠️ [Pairing] Version fetch failed, using fallback: ${version}`);
         }
 
         let Smd = makeWASocket({
@@ -68,11 +72,11 @@ router.get('/', async (req, res) => {
             },
             printQRInTerminal: false,
             logger: logger,
-            browser: ["Ubuntu", "Chrome", "20.0.04"],
+            browser: Browsers.ubuntu("Chrome"),
             connectTimeoutMs: 120000,
             defaultQueryTimeoutMs: 0,
             keepAliveIntervalMs: 30000,
-            qrTimeout: 180000, // 3 minutes timeout for pairing code validation
+            qrTimeout: 180000,
             syncFullHistory: false,
             shouldSyncHistoryMessage: () => false,
             shouldIgnoreJid: (jid) => jid?.includes('@newsletter') || jid === 'status@broadcast'
@@ -80,19 +84,29 @@ router.get('/', async (req, res) => {
 
         if (!Smd.authState.creds.registered) {
             await delay(1500);
+            console.log(`⏳ [Pairing] Requesting pairing code from WhatsApp servers for ${num}...`);
             const rawCode = await Smd.requestPairingCode(num);
             const code = rawCode?.match(/.{1,4}/g)?.join("-") || rawCode;
+            console.log(`✅ [Pairing] Pairing code generated successfully: ${code}`);
             if (!res.headersSent) {
                 res.send({ code });
             }
         }
 
-        Smd.ev.on('creds.update', saveCreds);
+        Smd.ev.on('creds.update', async (update) => {
+            await saveCreds(update);
+            console.log("💾 [Pairing] Credentials updated!");
+        });
 
         Smd.ev.on("connection.update", async (s) => {
-            const { connection, lastDisconnect } = s;
+            const { connection, lastDisconnect, qr } = s;
+
+            if (connection) {
+                console.log(`📡 [Pairing Socket Status]: ${connection}`);
+            }
 
             if (connection === "open") {
+                console.log("🎉 [Pairing Socket] Connected! Saving session...");
                 try {
                     await delay(2000);
 
@@ -125,13 +139,14 @@ router.get('/', async (req, res) => {
                     }, 1000);
 
                 } catch (e) {
-                    console.error("Error during session saving: ", e);
+                    console.error("❌ Error during session saving: ", e);
                 }
             }
 
             if (connection === "close") {
                 let reason = new Boom(lastDisconnect?.error)?.output.statusCode;
-                console.log(`[Pairing Socket] Connection closed. Reason: ${reason || 'unknown'}`);
+                let errMsg = lastDisconnect?.error?.message || 'Unknown error';
+                console.log(`❌ [Pairing Socket] Connection closed. Reason: ${reason} (${errMsg})`);
                 if (reason !== DisconnectReason.loggedOut) {
                     global.isPairing = false;
                 }
@@ -139,7 +154,7 @@ router.get('/', async (req, res) => {
         });
 
     } catch (err) {
-        console.error("Error generating pairing code: ", err);
+        console.error("❌ Error generating pairing code: ", err);
         global.isPairing = false;
         try { await fs.emptyDir(tempAuthFolder); } catch (e) {}
         if (!res.headersSent) {
