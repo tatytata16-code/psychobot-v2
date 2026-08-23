@@ -22,7 +22,7 @@ router.get('/', async (req, res) => {
         return res.status(400).send({ error: "Phone number is required." });
     }
 
-    num = num.replace(/[^0-9]/g, '');
+    num = num.replace(/[^0-9]/g, '').trim();
     if (!num || num.length < 8) {
         return res.status(400).send({ error: "Invalid phone number format." });
     }
@@ -72,7 +72,7 @@ router.get('/', async (req, res) => {
             },
             printQRInTerminal: false,
             logger: logger,
-            browser: Browsers.ubuntu("Chrome"),
+            browser: Browsers.macOS('Desktop'),
             connectTimeoutMs: 120000,
             defaultQueryTimeoutMs: 0,
             keepAliveIntervalMs: 30000,
