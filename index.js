@@ -261,10 +261,10 @@ async function startBot() {
     if (!fs.existsSync(AUTH_FOLDER)) fs.mkdirSync(AUTH_FOLDER, { recursive: true });
 
     // --- SESSION_DATA Support (for Permanent Render Connection) ---
-    if (process.env.SESSION_DATA) {
+    const credsPath = path.join(AUTH_FOLDER, 'creds.json');
+    if (process.env.SESSION_DATA && !fs.existsSync(credsPath)) {
         console.log(chalk.blue("🔹 SESSION_DATA détectée. Restauration de la session..."));
         try {
-            const credsPath = path.join(AUTH_FOLDER, 'creds.json');
             const sessionBuffer = Buffer.from(process.env.SESSION_DATA, 'base64').toString('utf-8');
 
             // Validate JSON before writing
